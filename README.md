@@ -84,11 +84,12 @@ Python dependencies are declared in custom_components/oasira_b2c/manifest.json a
 Once paired, the integration streams Home Assistant state to the Oasira Home backend using the hub key:
 
 - An initial snapshot of tracked entities is sent on startup.
-- State changes for `binary_sensor` entities are batched and posted to `POST /api/ingest/telemetry` every 30 seconds. Other entity domains are not streamed.
+- State changes for `binary_sensor` entities are batched and posted to `POST /api/ingest/telemetry` every 30 seconds.
+- On each 30-second telemetry interval (and at startup), the integration sums all `sensor` entities that report power in `W` or `kW` and posts aggregate telemetry readings: `sensor.oasira_total_power_usage` (`sensor_type: total_power`, unit `W`, instantaneous total) and `sensor.oasira_total_energy_daily` (`sensor_type: total_energy_daily`, unit `kWh`, accumulated since local midnight and persisted across restarts). This provides both a live power series and a daily energy total for Oasira Home.
 - Configured safety/security binary sensor classes (such as smoke, gas, heat, water, doors/windows, vibration, and tamper) produce idempotent alerts at `POST /api/ingest/alerts`; clearing a sensor resolves the matching alert.
 - The hub key is sent as `Authorization: Bearer <key>`. If the backend rejects it with 401/403, streaming pauses and Home Assistant starts re-pair (reauth).
 
-Only registered entities that are enabled, visible, and not categorized are included; entities owned by this integration are excluded. Unregistered binary sensor states are also eligible.
+Only registered binary sensor entities that are enabled, visible, and not categorized are included for per-entity streaming; entities owned by this integration are excluded. Unregistered binary sensor states are also eligible. The total power aggregate includes enabled, non-hidden power sensors (W/kW) from any source.
 
 ### Notifications
 
@@ -138,8 +139,9 @@ The integration does not currently ship frontend assets. The `deploy_latest_conf
 │  │  local automations and state │   │
 │  └──────────────┬───────────────┘   │
 └─────────────────┼───────────────────┘
-                  │ binary sensor telemetry
-                  │ and safety alerts
+                  │ binary sensor telemetry,
+                  │ safety alerts, and
+                  │ periodic power/energy totals
                   ▼
         ┌────────────────────┐
         │  Oasira Home Cloud │
@@ -147,4 +149,4 @@ The integration does not currently ship frontend assets. The `deploy_latest_conf
 ```
 
 ✅ Home Assistant automations run **locally**
-⚠️ When paired, the integration sends state and metadata for enabled, non-hidden `binary_sensor` entities to the Oasira Home cloud. Relevant safety binary sensors also generate cloud alerts.
+⚠️ When paired, the integration sends state and metadata for enabled, non-hidden `binary_sensor` entities to the Oasira Home cloud, plus periodic total-power and daily accumulated-energy telemetry (from W/kW sensors) for energy tracking. Relevant safety binary sensors also generate cloud alerts.

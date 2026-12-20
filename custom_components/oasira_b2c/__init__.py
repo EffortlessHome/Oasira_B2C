@@ -230,8 +230,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "switch",
             "binary_sensor",
             "sensor",
-            
-            
+            "conversation",
             "alarm_control_panel",
             "device_tracker",
             "button",
@@ -284,9 +283,9 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             "switch",
             "binary_sensor",
             "sensor",
-            "cover",
-            "light",
+            "conversation",
             "alarm_control_panel",
+            "device_tracker",
             "button",
         ],
     )

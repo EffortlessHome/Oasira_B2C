@@ -24,6 +24,7 @@ from homeassistant.core import Event, HomeAssistant, State
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import storage
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
@@ -39,6 +40,15 @@ MEDIUM_SEVERITY_CLASSES = {"door", "window", "opening", "vibration", "tamper"}
 TRUE_STATES = {"on", "open", "home", "unlocked", "detected", "problems", "true", "motion"}
 FALSE_STATES = {"off", "closed", "away", "locked", "clear", "false", "no_motion"}
 
+# Power sensor units that contribute to the total energy-use telemetry reading.
+POWER_UNITS = {"w", "kw"}
+TOTAL_POWER_ENTITY_ID = "sensor.oasira_total_power_usage"
+TOTAL_POWER_SENSOR_TYPE = "total_power"
+TOTAL_DAILY_ENERGY_ENTITY_ID = "sensor.oasira_total_energy_daily"
+TOTAL_DAILY_ENERGY_SENSOR_TYPE = "total_energy_daily"
+DAILY_ENERGY_STORAGE_KEY = "oasira_b2c_daily_energy"
+DAILY_ENERGY_STORAGE_VERSION = 1
+
 BATCH_SIZE = 200
 FLUSH_INTERVAL = timedelta(seconds=30)
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=15)
@@ -51,9 +61,11 @@ def _now_iso() -> str:
 class OasiraHomeDeviceStreamer:
     """Batch device state into telemetry/alerts for the Oasira Home backend.
 
-    Currently only binary_sensor entities are streamed; safety/alert events
-    are always emitted for relevant classes. All other entity domains are
-    excluded to simplify the stream.
+    Binary sensor state changes are streamed as individual readings and may
+    generate safety alerts. In addition, total instantaneous power (W/kW) is
+    sampled periodically across all power sensors and sent as aggregate telemetry
+    readings: current total power (W) and accumulated daily energy (kWh, reset at
+    local midnight), so daily energy use can be seen in Oasira.
     """
 
     def __init__(
@@ -82,13 +94,22 @@ class OasiraHomeDeviceStreamer:
         self._unsub_timer = None
         self._auth_failed = False
 
+        self._energy_store = storage.Store(
+            hass, DAILY_ENERGY_STORAGE_VERSION, DAILY_ENERGY_STORAGE_KEY
+        )
+        self._daily_energy_kwh: float = 0.0
+        self._daily_energy_date: str | None = None
+        self._last_power_sample_at: datetime | None = None
+
     # -- lifecycle --------------------------------------------------------
 
     async def async_start(self) -> None:
         """Send an initial snapshot and start listening for state changes."""
+        await self._async_load_daily_energy()
         for state in self._hass.states.async_all():
             if self._is_tracked(state.entity_id):
                 self._process_state(state, initial=True)
+        await self._async_collect_total_power_reading()
         self._unsub_bus = self._hass.bus.async_listen(
             EVENT_STATE_CHANGED, self._handle_state_changed
         )
@@ -109,6 +130,7 @@ class OasiraHomeDeviceStreamer:
         if self._unsub_timer:
             self._unsub_timer()
             self._unsub_timer = None
+        await self._async_save_daily_energy()
         await self._async_flush()
 
     # -- state handling ---------------------------------------------------
@@ -130,6 +152,43 @@ class OasiraHomeDeviceStreamer:
             if entry.disabled or entry.entity_category or entry.hidden_by:
                 return False
         return True
+
+    def _is_power_sensor(self, entity_id: str, state: State) -> bool:
+        """Return True for sensor entities reporting instantaneous power in W/kW."""
+        if not entity_id.startswith("sensor."):
+            return False
+        if entity_id == TOTAL_POWER_ENTITY_ID:
+            return False
+
+        attributes = state.attributes or {}
+        unit = attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        device_class = attributes.get(ATTR_DEVICE_CLASS)
+        unit_is_power = isinstance(unit, str) and unit.strip().lower() in POWER_UNITS
+        class_is_power = isinstance(device_class, str) and device_class.strip().lower() == "power"
+        if not unit_is_power and not class_is_power:
+            return False
+
+        entry = er.async_get(self._hass).async_get(entity_id)
+        if entry is not None and (entry.disabled or entry.hidden_by):
+            return False
+        return True
+
+    @staticmethod
+    def _power_watts(state: State) -> float | None:
+        """Return the sensor's current power value normalized to watts."""
+        raw = state.state
+        if raw in (STATE_UNAVAILABLE, STATE_UNKNOWN, None, ""):
+            return None
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+
+        attributes = state.attributes or {}
+        unit = attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        if isinstance(unit, str) and unit.strip().lower() == "kw":
+            value *= 1000.0
+        return value
 
     def _area_name(self, entity_id: str) -> str | None:
         if entity_id in self._area_cache:
@@ -252,9 +311,137 @@ class OasiraHomeDeviceStreamer:
             })
             self._active_alerts.pop(entity_id, None)
 
+    async def _async_load_daily_energy(self) -> None:
+        """Load persisted daily energy accumulator."""
+        data = await self._energy_store.async_load()
+        if not isinstance(data, dict):
+            return
+        today = dt_util.as_local(dt_util.utcnow()).date().isoformat()
+        if data.get("date") != today:
+            # Stored value is from a previous day; start fresh.
+            self._daily_energy_kwh = 0.0
+            self._daily_energy_date = today
+            self._last_power_sample_at = None
+            return
+
+        try:
+            self._daily_energy_kwh = max(0.0, float(data.get("kwh", 0.0)))
+        except (TypeError, ValueError):
+            self._daily_energy_kwh = 0.0
+        self._daily_energy_date = today
+
+        last_ts = data.get("last_ts")
+        if isinstance(last_ts, str):
+            parsed = dt_util.parse_datetime(last_ts)
+            if parsed is not None:
+                self._last_power_sample_at = dt_util.as_utc(parsed)
+
+    async def _async_save_daily_energy(self) -> None:
+        """Persist daily energy accumulator."""
+        await self._energy_store.async_save(
+            {
+                "date": self._daily_energy_date,
+                "kwh": round(self._daily_energy_kwh, 6),
+                "last_ts": (
+                    self._last_power_sample_at.isoformat()
+                    if self._last_power_sample_at
+                    else None
+                ),
+            }
+        )
+
+    def _update_daily_energy(self, total_watts: float, now: datetime) -> None:
+        """Accumulate daily energy (kWh) from instantaneous total power (W)."""
+        today = dt_util.as_local(now).date().isoformat()
+        if self._daily_energy_date != today:
+            # Day rolled over; reset the accumulator for the new local day.
+            self._daily_energy_kwh = 0.0
+            self._daily_energy_date = today
+            self._last_power_sample_at = now
+            return
+
+        if self._daily_energy_date is None:
+            self._daily_energy_date = today
+
+        if self._last_power_sample_at is not None:
+            elapsed_seconds = (now - self._last_power_sample_at).total_seconds()
+            if elapsed_seconds > 0:
+                # Cap to avoid a large bogus jump after long downtime/restart gaps.
+                elapsed_seconds = min(elapsed_seconds, 3600)
+                self._daily_energy_kwh += (total_watts / 1000.0) * (
+                    elapsed_seconds / 3600.0
+                )
+
+        self._last_power_sample_at = now
+
+    async def _async_collect_total_power_reading(self) -> None:
+        """Queue telemetry readings for total instantaneous power and daily energy."""
+        total_watts = 0.0
+        count = 0
+        for state in self._hass.states.async_all("sensor"):
+            if not self._is_power_sensor(state.entity_id, state):
+                continue
+            watts = self._power_watts(state)
+            if watts is None:
+                continue
+            total_watts += watts
+            count += 1
+
+        now = dt_util.utcnow()
+        recorded_at = now.isoformat()
+
+        if count == 0:
+            # No power sensors found; advance the clock to avoid a jump later.
+            self._update_daily_energy(0.0, now)
+            await self._async_save_daily_energy()
+            return
+
+        self._update_daily_energy(total_watts, now)
+        await self._async_save_daily_energy()
+
+        self._readings[TOTAL_POWER_ENTITY_ID] = {
+            "entity_id": TOTAL_POWER_ENTITY_ID,
+            "sensor_type": TOTAL_POWER_SENSOR_TYPE,
+            "value": round(total_watts, 2),
+            "unit": "W",
+            "name": "Total Power Usage",
+            "location": None,
+            "recorded_at": recorded_at,
+            "metadata": {
+                "domain": "sensor",
+                "device_class": "power",
+                "hub_id": self._node_id,
+                "home_id": self._home_id,
+                "source_sensor_count": count,
+                "aggregate": "sum",
+            },
+        }
+
+        self._readings[TOTAL_DAILY_ENERGY_ENTITY_ID] = {
+            "entity_id": TOTAL_DAILY_ENERGY_ENTITY_ID,
+            "sensor_type": TOTAL_DAILY_ENERGY_SENSOR_TYPE,
+            "value": round(self._daily_energy_kwh, 3),
+            "unit": "kWh",
+            "name": "Total Daily Energy Usage",
+            "location": None,
+            "recorded_at": recorded_at,
+            "metadata": {
+                "domain": "sensor",
+                "device_class": "energy",
+                "state_class": "total_increasing",
+                "hub_id": self._node_id,
+                "home_id": self._home_id,
+                "source_sensor_count": count,
+                "aggregate": "sum",
+                "period": "daily",
+                "reset": "local_midnight",
+            },
+        }
+
     # -- delivery ---------------------------------------------------------
 
     async def _async_tick(self, _now: datetime | None = None) -> None:
+        await self._async_collect_total_power_reading()
         await self._async_flush()
 
     async def _async_flush(self) -> None:
