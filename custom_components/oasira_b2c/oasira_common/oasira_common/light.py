@@ -12,9 +12,9 @@ from homeassistant.helpers import area_registry
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from ..auto_area import AutoArea
+from .auto_area import AutoArea
 from .const import LIGHT_GROUP_ENTITY_PREFIX, LIGHT_GROUP_PREFIX, DOMAIN, NAME
-from ..ha_helpers import get_all_entities
+from .ha_helpers import get_all_entities
 
 _LOGGER = logging.getLogger(__name__)
 
