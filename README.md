@@ -51,9 +51,9 @@ Domain services (`oasira_b2c.*`) defined in this integration include:
 
 Notification service:
 
-- `notify.oasira` (notify domain): sends notifications to Oasira Home via `POST {api_url}/api/ingest/notifications` using the hub API key.
+- `notify.oasira` (notify domain): sends alerts to Oasira Home via `POST {api_url}/api/ingest/alerts` using the hub API key.
   - Required: `message`
-  - Optional: `title`, `data` (for example `data.kind`: `security|energy|automation|device`)
+  - Optional: `title`, `data` (including `data.kind`, `data.media_url`, and `data.media_source`)
 
 For `oasira_b2c` service schemas and fields, see `custom_components/oasira_b2c/services.yaml`.
 
@@ -86,28 +86,37 @@ Once paired, the integration streams Home Assistant state to the Oasira Home bac
 - An initial snapshot of tracked entities is sent on startup.
 - State changes for `binary_sensor` entities are batched and posted to `POST /api/ingest/telemetry` every 30 seconds.
 - On each 30-second telemetry interval (and at startup), the integration sums all `sensor` entities that report power in `W` or `kW` and posts aggregate telemetry readings: `sensor.oasira_total_power_usage` (`sensor_type: total_power`, unit `W`, instantaneous total) and `sensor.oasira_total_energy_daily` (`sensor_type: total_energy_daily`, unit `kWh`, accumulated since local midnight and persisted across restarts). This provides both a live power series and a daily energy total for Oasira Home.
-- Configured safety/security binary sensor classes (such as smoke, gas, heat, water, doors/windows, vibration, and tamper) produce idempotent alerts at `POST /api/ingest/alerts`; clearing a sensor resolves the matching alert.
+- Binary sensors with device classes `smoke`, `gas`, `heat`, `moisture`, `water`, and `safety` produce critical alerts, and `problem` sensors produce medium alerts, at `POST /api/ingest/alerts`; clearing a sensor resolves its matching alert. Door, window, opening, vibration, tamper, motion, and occupancy sensors do not produce automatic alerts. Use automations calling `notify.oasira` for notifications from those sensors.
 - The hub key is sent as `Authorization: Bearer <key>`. If the backend rejects it with 401/403, streaming pauses and Home Assistant starts re-pair (reauth).
 
 Only registered binary sensor entities that are enabled, visible, and not categorized are included for per-entity streaming; entities owned by this integration are excluded. Unregistered binary sensor states are also eligible. The total power aggregate includes enabled, non-hidden power sensors (W/kW) from any source.
 
 ### Notifications
 
-The integration registers `notify.oasira`, which posts notifications to Oasira Home:
+The integration registers `notify.oasira`, which posts alerts to Oasira Home:
 
-- Endpoint: `POST {api_url}/api/ingest/notifications`
+- Endpoint: `POST {api_url}/api/ingest/alerts`
 - Auth: `Authorization: Bearer <hub api_key>`
-- Payload: includes `title`, `message`/`body`, `kind`, `data`, and hub/home identifiers when available
+- Payload: a single active, medium-severity alert with a unique external ID. The
+  optional `data.kind` becomes the alert type (default `device`), and the title
+  and message become its description. An optional non-empty `data.media_url`
+  is forwarded as the alert's `media_url`. An optional non-empty
+  `data.media_source` is forwarded unchanged as the alert's `media_source` (apart
+  from surrounding whitespace). A Home Assistant media-source identifier does
+  not by itself make the media accessible to Oasira. Other `data` fields are
+  not sent.
 
 Example:
 
 ```yaml
 service: notify.oasira
 data:
-  title: "Laundry"
-  message: "Washer cycle finished"
+  title: "Person detected"
+  message: "A person was detected at the front door"
   data:
-    kind: automation
+    kind: security
+    media_url: "https://example.com/recording.mp4"
+    media_source: "media-source://media_source/local/recording.mp4"
 ```
 
 No `configuration.yaml`, custom panel, or external-directory configuration is required.

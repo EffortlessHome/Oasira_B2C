@@ -31,12 +31,8 @@ from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
 
-ALERT_CLASSES = {
-    "smoke", "gas", "heat", "moisture", "water", "problem", "safety",
-    "door", "window", "opening", "vibration", "tamper",
-}
-HIGH_SEVERITY_CLASSES = {"smoke", "gas", "heat", "moisture", "water", "safety"}
-MEDIUM_SEVERITY_CLASSES = {"door", "window", "opening", "vibration", "tamper"}
+CRITICAL_ALERT_CLASSES = {"smoke", "gas", "heat", "moisture", "water", "safety"}
+ALERT_CLASSES = CRITICAL_ALERT_CLASSES | {"problem"}
 TRUE_STATES = {"on", "open", "home", "unlocked", "detected", "problems", "true", "motion"}
 FALSE_STATES = {"off", "closed", "away", "locked", "clear", "false", "no_motion"}
 
@@ -263,7 +259,7 @@ class OasiraHomeDeviceStreamer:
     def _process_alert(
         self, entity_id: str, state: State, device_class: Any, initial: bool
     ) -> None:
-        """Turn safety/security binary sensors into idempotent alerts."""
+        """Turn supported safety binary sensors into idempotent alerts."""
         is_on = state.state.lower() in TRUE_STATES or (
             isinstance(self._coerce_value(state.state), (int, float))
             and float(self._coerce_value(state.state)) > 0
@@ -277,16 +273,10 @@ class OasiraHomeDeviceStreamer:
                 if isinstance(device_class, str) and device_class.strip()
                 else entity_id.split(".", 1)[0]
             )
-            if alert_type in ("motion", "occupancy"):
-                return
             if alert_type not in ALERT_CLASSES:
                 return
             occurred_at = state.last_changed.isoformat() if isinstance(state.last_changed, datetime) else _now_iso()
-            severity = (
-                "critical" if alert_type in HIGH_SEVERITY_CLASSES
-                else "high" if alert_type in MEDIUM_SEVERITY_CLASSES
-                else "medium"
-            )
+            severity = "critical" if alert_type in CRITICAL_ALERT_CLASSES else "medium"
             alert = {
                 "external_id": f"{entity_id}:{occurred_at}",
                 "type": alert_type,

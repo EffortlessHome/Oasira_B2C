@@ -1,0 +1,167 @@
+blueprint:
+  name: Camera AI Detection - Person / Animal / Package / Fall
+  description: >-
+    Record a video clip when a camera motion sensor triggers, classify the
+    clip with AI into fall, person, animal, or package, and send an Oasira
+    notification for the selected detection types.
+  domain: automation
+  author: Oasira
+  input:
+    sensor:
+      name: Camera Motion Binary Sensor
+      description: The motion sensor that starts the recording and analysis.
+      selector:
+        entity:
+          domain: binary_sensor
+    camera:
+      name: Camera
+      description: The camera that records the video clip.
+      selector:
+        entity:
+          domain: camera
+    ai_task_entity:
+      name: AI Task Entity
+      description: The AI task entity used to classify the recorded clip.
+      default: ai_task.google_ai_task
+      selector:
+        entity:
+          domain: ai_task
+    detections:
+      name: Detections to look for
+      description: Choose one or more detection types to notify about.
+      default:
+        - fall
+        - person
+        - animal
+        - package
+      selector:
+        select:
+          multiple: true
+          options:
+            - fall
+            - person
+            - animal
+            - package
+
+trigger:
+  - trigger: state
+    entity_id: !input sensor
+    to: "on"
+
+variables:
+  sensor: !input sensor
+  sensor_name: "{{ state_attr(sensor, 'friendly_name') }}"
+  camera: !input camera
+  camera_name: "{{ state_attr(camera, 'friendly_name') }}"
+  detections: !input detections
+  time: "{{ now().strftime('%H:%M') }}"
+  date: "{{ now().strftime('%Y-%m-%d') }}"
+  snapshot_create_file_path: >-
+    /media/snapshots/{{ camera_name }}/{{ now().strftime('%Y%m%d-%H%M%S') }}.mp4
+  snapshot_access_file_path: "{{ snapshot_create_file_path | replace('/media','/media/local') }}"
+  snapshot_media_source: >-
+    {{ snapshot_create_file_path | replace('/media','media-source://media_source/local') }}
+
+action:
+  - alias: Record video clip
+    continue_on_error: true
+    action: camera.record
+    target:
+      entity_id: !input camera
+    data:
+      duration: 15
+      lookback: 10
+      filename: "{{ snapshot_create_file_path }}"
+  - delay: "00:00:02"
+  - alias: Analyze video with AI
+    continue_on_error: true
+    action: ai_task.generate_data
+    data:
+      task_name: process
+      entity_id: !input ai_task_entity
+      instructions: >-
+        You are an AI vision security assistant analyzing a security camera video recording.
+        Review the entire video, including the sequence of events.
+        Only consider these categories: {{ detections | join(', ') }}.
+        Classify what you see into exactly one of those categories, or "none" if none apply:
+        - "fall": a person falls, collapses, stumbles, or ends up lying on the ground in an unusual position, or remains on the ground unable to get up. Consider the sequence of movement, not a single frame.
+        - "person": a person is visible but there is no fall.
+        - "animal": an animal (such as a dog, cat, or wildlife) is visible and no person is the main subject.
+        - "package": a package, parcel, or delivery is visible and no person or animal is the main subject.
+        - "none": none of the selected categories are present.
+        Return only the single category word.
+      structure:
+        detection:
+          description: The single detected category.
+          required: true
+          selector:
+            select:
+              options:
+                - fall
+                - person
+                - animal
+                - package
+                - none
+      attachments:
+        - media_content_id: "{{ snapshot_media_source }}"
+          media_content_type: video/mp4
+          metadata:
+            title: "{{ snapshot_create_file_path }}"
+            media_class: video
+    response_variable: responsevar
+  - alias: Send Oasira notification for selected detections
+    choose:
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ responsevar is defined and responsevar.data is defined and
+                 responsevar.data.detection is defined and
+                 responsevar.data.detection | string | lower | trim == 'fall' and
+                 'fall' in detections }}
+        sequence:
+          - action: notify.oasira
+            data:
+              title: "Fall detected!"
+              message: >-
+                {{ sensor_name }} detected a possible fall. Video from {{ camera_name }} at {{ time }}.
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ responsevar is defined and responsevar.data is defined and
+                 responsevar.data.detection is defined and
+                 responsevar.data.detection | string | lower | trim == 'person' and
+                 'person' in detections }}
+        sequence:
+          - action: notify.oasira
+            data:
+              title: "Person detected"
+              message: >-
+                {{ sensor_name }} detected a person. Video from {{ camera_name }} at {{ time }}.
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ responsevar is defined and responsevar.data is defined and
+                 responsevar.data.detection is defined and
+                 responsevar.data.detection | string | lower | trim == 'animal' and
+                 'animal' in detections }}
+        sequence:
+          - action: notify.oasira
+            data:
+              title: "Animal detected"
+              message: >-
+                {{ sensor_name }} detected an animal. Video from {{ camera_name }} at {{ time }}.
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ responsevar is defined and responsevar.data is defined and
+                 responsevar.data.detection is defined and
+                 responsevar.data.detection | string | lower | trim == 'package' and
+                 'package' in detections }}
+        sequence:
+          - action: notify.oasira
+            data:
+              title: "Package detected"
+              message: >-
+                {{ sensor_name }} detected a package. Video from {{ camera_name }} at {{ time }}.
+    default: []
+mode: parallel

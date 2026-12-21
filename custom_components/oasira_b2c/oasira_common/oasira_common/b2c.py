@@ -7,6 +7,7 @@ import logging
 import os
 import shutil
 from typing import Any
+from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
@@ -24,7 +25,7 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.service import async_register_admin_service, async_set_service_schema
 
 ATTR_TITLE = "title"
 ATTR_DATA = "data"
@@ -584,23 +585,25 @@ async def async_setup_notification_service(hass: HomeAssistant) -> None:
         if kind not in {"security", "energy", "automation", "device"}:
             kind = "device"
 
-        payload: dict[str, Any] = {
-            "title": str(title) if title is not None else "Oasira",
-            "message": str(message),
-            "body": str(message),
-            "kind": kind,
-            "data": data,
+        alert: dict[str, Any] = {
+            "external_id": str(uuid4()),
+            "type": kind,
+            "severity": "medium",
+            "description": f"{title}: {message}" if title else str(message),
+            "status": "active",
         }
-
-        node_id = current.get("node_id")
-        home_id = current.get("home_id")
-        if node_id:
-            payload["node_id"] = node_id
-        if home_id:
-            payload["home_id"] = home_id
+        for field in ("media_url", "media_source"):
+            if field in data:
+                value = data[field]
+                if not isinstance(value, str) or not value.strip():
+                    raise HomeAssistantError(
+                        f"notify.oasira data.{field} must be a non-empty string"
+                    )
+                alert[field] = value.strip()
+        payload = {"alerts": [alert]}
 
         session = async_get_clientsession(hass)
-        endpoint = f"{current_api_url.rstrip('/')}/api/ingest/notifications"
+        endpoint = f"{current_api_url.rstrip('/')}/api/ingest/alerts"
         headers = {
             "Authorization": f"Bearer {current_api_key}",
             "Content-Type": "application/json",
@@ -625,7 +628,7 @@ async def async_setup_notification_service(hass: HomeAssistant) -> None:
                     raise HomeAssistantError(
                         f"Oasira Home notification failed (HTTP {response.status}): {body}"
                     )
-        except aiohttp.ClientError as err:
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise HomeAssistantError(
                 f"Could not reach Oasira Home API: {err}"
             ) from err
@@ -643,6 +646,44 @@ async def async_setup_notification_service(hass: HomeAssistant) -> None:
                 },
                 extra=vol.ALLOW_EXTRA,
             ),
+        )
+        async_set_service_schema(
+            hass,
+            "notify",
+            "oasira",
+            {
+                "name": "Send Oasira alert",
+                "description": "Send an alert to Oasira Home.",
+                "fields": {
+                    "message": {
+                        "name": "Message",
+                        "description": "The alert message.",
+                        "required": True,
+                        "example": "Motion detected at the front door.",
+                        "selector": {"text": {"multiline": True}},
+                    },
+                    "title": {
+                        "name": "Title",
+                        "description": "Optional title included in the alert description.",
+                        "example": "Person detected",
+                        "selector": {"text": {}},
+                    },
+                    "data": {
+                        "name": "Data",
+                        "description": (
+                            "Optional object with kind: security, energy, automation, "
+                            "or device (default), media_url, and media_source. "
+                            "Other fields are not sent."
+                        ),
+                        "example": {
+                            "kind": "security",
+                            "media_url": "https://example.com/recording.mp4",
+                            "media_source": "media-source://media_source/local/recording.mp4",
+                        },
+                        "selector": {"object": {}},
+                    },
+                },
+            },
         )
         _LOGGER.info("Registered notify.oasira service using Oasira Home API")
 

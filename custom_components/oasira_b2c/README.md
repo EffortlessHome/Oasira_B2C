@@ -41,8 +41,8 @@ The Oasira B2C integration is the Home Assistant-side component responsible for 
 
 #### Notifications
 - Registers `notify.oasira` (notify domain service) backed by Oasira Home API
-- Sends to `POST {api_url}/api/ingest/notifications` with hub auth
-- Accepts `message` (required), optional `title`, optional `data` (including `data.kind`: `security|energy|automation|device`)
+- Sends an active, medium-severity alert to `POST {api_url}/api/ingest/alerts` with hub auth
+- Accepts `message` (required), optional `title`, optional `data` (including `data.kind`: `security|energy|automation|device`, `data.media_url`, and `data.media_source`)
 
 #### Local Services and Automation Helpers
 - **Entity/Organization:** `update_entity`, `add_label_to_entity`
@@ -143,10 +143,18 @@ The integration forwards config entry setup to:
 
 ### `notify.oasira` (notify domain)
 
-Sends a notification through the Oasira Home API.
+Sends an alert through the Oasira Home API. The optional `data.kind` becomes the
+alert type (default `device`); the title and message become its description.
+An optional non-empty `data.media_url` is forwarded as the alert's `media_url`.
+An optional non-empty `data.media_source` is forwarded as the alert's
+`media_source`, with surrounding whitespace removed. A Home Assistant
+media-source identifier does not by itself make the media accessible to Oasira.
+Other `data` fields are not sent.
 
 - **Required:** `message`
 - **Optional:** `title`, `data`
+- The Home Assistant action editor displays these fields; enter an optional
+  `kind`, `media_url`, and `media_source` in the data object.
 - **Example:**
 
 ```yaml
@@ -156,6 +164,8 @@ data:
   message: "Motion detected"
   data:
     kind: security
+    media_url: "https://example.com/recording.mp4"
+    media_source: "media-source://media_source/local/recording.mp4"
 ```
 
 ### `oasira_b2c.*` domain services
