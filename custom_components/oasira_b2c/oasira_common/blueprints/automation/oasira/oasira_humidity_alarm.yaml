@@ -1,0 +1,51 @@
+blueprint:
+  name: Humidity Alarm Triggered
+  description: Set the actions to take when a humidity alarm is triggered
+  domain: automation
+  author: Oasira
+  input:
+    humidsensor:
+      name: Humidity Sensor
+      description: The triggering humidity sensor(s)
+      selector:
+        entity:
+          filter:
+            - domain:
+                - sensor
+          multiple: true
+    high_sensor:
+      name: High Humidity Value Sensor
+      description: The sensor that provides the level of humidity configured to trigger an alert.
+      selector:
+        entity:
+          domain: sensor
+    low_sensor:
+      name: Low Humidity Value Sensor
+      description: The sensor that provides the level of humidity configured to trigger an alert.
+      selector:
+        entity:
+          domain: sensor
+
+
+    additional_actions:
+      name: Additional Actions
+      description: Add additional actions to execute (Optional)
+      default: []
+      selector:
+        action: {}
+
+trigger:
+  - platform: numeric_state
+    entity_id: !input humidsensor
+    above: !input high_sensor
+    value_template: "{{ value | float(none) }}"
+  - platform: numeric_state
+    entity_id: !input humidsensor
+    below: !input low_sensor
+    value_template: "{{ value | float(none) }}"
+
+action:
+
+  - choose: []
+    continue_on_error: true
+    default: !input additional_actions
