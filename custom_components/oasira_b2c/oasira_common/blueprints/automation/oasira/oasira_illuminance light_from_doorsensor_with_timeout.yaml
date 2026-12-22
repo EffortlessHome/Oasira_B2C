@@ -98,12 +98,13 @@ action:
               seconds: !input light_timeout
               milliseconds: 0
             continue_on_error: true
-          - service: homeassistant.turn_off
+          - service: light.turn_off
             continue_on_error: true
             target:
               area_id: !input area_input
           - choose: []
             continue_on_error: true
-            default: !input additional_actions            
+            default: !input additional_actions
+    continue_on_error: true
     default: []
 

@@ -43,6 +43,7 @@ action:
       duration: 15
       lookback: 10
       filename: "{{ snapshot_create_file_path }}"
+    continue_on_error: true
   - alias: Send Oasira motion notification
     action: notify.oasira
     data:
@@ -51,4 +52,5 @@ action:
         {{ sensor_name }} detected motion. Video from {{ camera_name }} at {{ time }}.
       data:
         media_source: "{{ snapshot_media_source }}"
+    continue_on_error: true
 mode: parallel

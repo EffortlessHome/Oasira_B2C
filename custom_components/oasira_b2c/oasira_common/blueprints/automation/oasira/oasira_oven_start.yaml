@@ -62,14 +62,18 @@ action:
 
   - variables:
       initial_temperature: "{{ states(oven_temperature_sensor) }}"
+    continue_on_error: true
   - delay: "00:30:00"
+    continue_on_error: true
   - condition: template
     value_template: >-
       {{ is_number(initial_temperature) and is_number(states(oven_temperature_sensor)) and
          (states(oven_temperature_sensor) | float - initial_temperature | float) >=
          (temperature_change | float) }}
+    continue_on_error: true
   - variables:
       oasira_notify_enabled: !input oasira_notify_enabled
+    continue_on_error: true
   - if: "{{ oasira_notify_enabled }}"
     then:
       - action: notify.oasira
@@ -77,6 +81,7 @@ action:
         data:
           title: !input oasira_notify_title
           message: !input oasira_notify_message
+    continue_on_error: true
   - choose: []
     continue_on_error: true
     default: !input additional_actions

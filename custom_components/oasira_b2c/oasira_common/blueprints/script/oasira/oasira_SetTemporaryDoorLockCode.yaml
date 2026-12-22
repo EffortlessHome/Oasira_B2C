@@ -64,21 +64,27 @@ sequence:
       payload: >-
         {"pin_code": {"user": "{{ slot }}", "user_type": "unrestricted", "user_enabled":
         "true", "pin_code": "{{ states('input_text.templockcode_pin') }}"}}
+    continue_on_error: true
   - choose:
       - conditions: "{{ true }}"
         sequence: !input on_start
+    continue_on_error: true
   - delay: "{{ duration }}"
+    continue_on_error: true
   - service: mqtt.publish
     data:
       topic: zigbee2mqtt/{{ lock_name }}/set
       payload: >-
         {"pin_code": {"user": "{{ slot }}", "user_type": "unrestricted", "user_enabled":
         "true", "pin_code": ""}}
+    continue_on_error: true
   - choose:
       - conditions: "{{ true }}"
         sequence: !input on_end
+    continue_on_error: true
 
   - choose: []
     default: !input additional_actions
+    continue_on_error: true
 
 mode: single

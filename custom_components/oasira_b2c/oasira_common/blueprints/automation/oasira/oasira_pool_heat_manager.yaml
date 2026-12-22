@@ -73,7 +73,7 @@ action:
       continue_on_error: true
       target:
         entity_id: !input pool_heater
-
+  continue_on_error: true
 - choose: []
   continue_on_error: true
   default: !input additional_actions

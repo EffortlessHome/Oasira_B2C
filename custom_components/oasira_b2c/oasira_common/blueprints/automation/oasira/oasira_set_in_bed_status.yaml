@@ -57,5 +57,6 @@ action:
         data:
           area_id: !input area_id
           state: false
+    continue_on_error: true
 
 mode: single

@@ -73,6 +73,7 @@ action:
       lookback: 10
       filename: "{{ snapshot_create_file_path }}"
   - delay: "00:00:02"
+    continue_on_error: true
   - alias: Analyze video with AI
     continue_on_error: true
     action: ai_task.generate_data
@@ -120,6 +121,7 @@ action:
                  'fall' in detections }}
         sequence:
           - action: notify.oasira
+            continue_on_error: true
             data:
               title: "Fall detected!"
               message: >-
@@ -135,6 +137,7 @@ action:
                  'person' in detections }}
         sequence:
           - action: notify.oasira
+            continue_on_error: true
             data:
               title: "Person detected"
               message: >-
@@ -148,6 +151,7 @@ action:
                  'animal' in detections }}
         sequence:
           - action: notify.oasira
+            continue_on_error: true
             data:
               title: "Animal detected"
               message: >-
@@ -163,11 +167,13 @@ action:
                  'package' in detections }}
         sequence:
           - action: notify.oasira
+            continue_on_error: true
             data:
               title: "Package detected"
               message: >-
                 {{ sensor_name }} detected a package. Video from {{ camera_name }} at {{ time }}.
               data:
                 media_source: '{{ snapshot_media_source }}'
+    continue_on_error: true
     default: []
 mode: parallel

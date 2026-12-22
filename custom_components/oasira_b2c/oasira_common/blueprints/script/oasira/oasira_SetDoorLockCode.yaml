@@ -51,10 +51,13 @@ sequence:
       payload: >-
         {"pin_code": {"user": "{{ slot }}", "user_type": "unrestricted", "user_enabled":
         "true", "pin_code": "{{ states('input_text.templockcodownerslockcode_pin') }}"}}
+    continue_on_error: true
   - choose:
       - conditions: "{{ true }}"
         sequence: !input on_start
+    continue_on_error: true
   - choose: []
     default: !input additional_actions
+    continue_on_error: true
 
 mode: single

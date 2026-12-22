@@ -127,7 +127,7 @@ action:
           #    entity_id: scene.before_action_state
           #  action: scene.turn_on
 
-          - service: homeassistant.turn_off
+          - service: light.turn_off
             continue_on_error: true
             target:
               area_id: !input area_input
