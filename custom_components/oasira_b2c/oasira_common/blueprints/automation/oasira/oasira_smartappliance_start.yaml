@@ -49,6 +49,22 @@ blueprint:
             - switch
           multiple: false
 
+    oasira_notify_enabled:
+      name: Send Oasira notification
+      default: false
+      selector:
+        boolean: {}
+    oasira_notify_title:
+      name: Oasira notification title
+      default: "Oasira notification"
+      selector:
+        text: {}
+    oasira_notify_message:
+      name: Oasira notification message
+      description: Enter the message to send when notifications are enabled. Supports Home Assistant templates.
+      default: ""
+      selector:
+        text: {}
     additional_actions:
       name: Additional Actions
       description: Add additional actions to execute (Optional)
@@ -80,6 +96,15 @@ action:
     target:
       entity_id: !input appliance_switch
 
+  - variables:
+      oasira_notify_enabled: !input oasira_notify_enabled
+  - if: "{{ oasira_notify_enabled }}"
+    then:
+      - action: notify.oasira
+        continue_on_error: true
+        data:
+          title: !input oasira_notify_title
+          message: !input oasira_notify_message
   - choose: []
     continue_on_error: true
     default: !input additional_actions

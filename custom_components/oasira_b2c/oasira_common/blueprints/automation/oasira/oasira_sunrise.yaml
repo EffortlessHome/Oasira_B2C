@@ -51,7 +51,7 @@ action:
   - service: light.turn_off
     continue_on_error: true
     target:
-      area: !input areatoff
+      area_id: !input areatoff
   - service: switch.turn_off
     continue_on_error: true
     target:

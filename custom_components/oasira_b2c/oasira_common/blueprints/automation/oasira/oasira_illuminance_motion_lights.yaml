@@ -41,8 +41,7 @@ blueprint:
       name: Area
       description: The area whose lights will be controlled
       selector:
-        target:
-          area: {}
+        area: {}
 
     no_motion_wait:
       name: Wait time
@@ -102,7 +101,7 @@ action:
           - service: light.turn_on
             continue_on_error: true
             target:
-              area: !input area_input
+              area_id: !input area_input
 
          # - data:
          #     scene_id: before_action_state
@@ -131,7 +130,7 @@ action:
           - service: homeassistant.turn_off
             continue_on_error: true
             target:
-              area: !input area_input
+              area_id: !input area_input
 
           - choose: []
             continue_on_error: true

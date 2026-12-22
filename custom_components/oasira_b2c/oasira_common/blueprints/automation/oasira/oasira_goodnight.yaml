@@ -16,6 +16,7 @@ blueprint:
     on_target:
       name: Lights and switches to turn on
       description: Turn on these lights and switches (optional)
+      default: {}
       selector:
         target:
           entity:
@@ -25,7 +26,8 @@ blueprint:
     off_target:
       name: Lights and switches to turn off
       description: Turn off these lights and switches (optional)
-      default: light.all_lights
+      default:
+        entity_id: light.all_lights
       selector:
         target:
           entity:
@@ -42,15 +44,15 @@ blueprint:
                 - alarm_control_panel
           multiple: false
     doorlock:
-      name: Door Lock
-      description: The door lock to lock
+      name: Door Locks
+      description: Optional door locks to lock.
       default: []
       selector:
         entity:
           filter:
             - domain:
                 - lock
-          multiple: false
+          multiple: true
 
     wait_time:
       name: Wait time
@@ -65,7 +67,8 @@ blueprint:
           mode: slider
     window_sensor:
       name: Window/Door Sensor Group(s)
-      description: Select any door or window sensor(s) to check for open state.
+      description: Optional door or window sensors. This blueprint does not currently check their state.
+      default: []
       selector:
         entity:
           domain:
@@ -79,8 +82,8 @@ blueprint:
         action: {}
     conditions:
       name: Conditions
-      description: List of conditions that must be true for this automation to run. Each condition is a Home Assistant condition block. 
-
+      description: Optional conditions that must be true for this automation to run.
+      default: []
       selector:
         condition: {}
 trigger:
@@ -100,10 +103,14 @@ action:
     continue_on_error: true
     data: {}
     target: !input on_target
-  - service: lock.lock
-    continue_on_error: true
-    target:
-      entity_id: !input doorlock
+  - variables:
+      selected_doorlocks: !input doorlock
+  - if: "{{ selected_doorlocks | length > 0 }}"
+    then:
+      - service: lock.lock
+        continue_on_error: true
+        target:
+          entity_id: !input doorlock
   - service: alarm_control_panel.alarm_arm_home
     continue_on_error: true
     target:

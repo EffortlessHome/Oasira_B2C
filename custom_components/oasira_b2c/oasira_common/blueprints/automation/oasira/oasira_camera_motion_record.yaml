@@ -1,0 +1,54 @@
+blueprint:
+  name: Camera Motion Recording
+  description: >-
+    Record a video clip when the selected binary sensor turns on and send an
+    Oasira notification with the recording.
+  domain: automation
+  author: Oasira
+  input:
+    sensor:
+      name: Camera Binary Sensor
+      description: The sensor that starts the recording and notification.
+      selector:
+        entity:
+          domain: binary_sensor
+    camera:
+      name: Camera
+      description: The camera that records the video clip.
+      selector:
+        entity:
+          domain: camera
+trigger:
+  - trigger: state
+    entity_id: !input sensor
+    to: "on"
+
+variables:
+  sensor: !input sensor
+  sensor_name: "{{ state_attr(sensor, 'friendly_name') | default(sensor, true) }}"
+  camera: !input camera
+  camera_name: "{{ state_attr(camera, 'friendly_name') | default(camera, true) }}"
+  time: "{{ now().strftime('%H:%M') }}"
+  snapshot_create_file_path: >-
+    /media/oasira_{{ camera.split('.')[1] }}_{{ now().strftime('%Y%m%d-%H%M%S-%f') }}.mp4
+  snapshot_media_source: >-
+    {{ snapshot_create_file_path | replace('/media','media-source://media_source/local') }}
+
+action:
+  - alias: Record video clip
+    action: camera.record
+    target:
+      entity_id: !input camera
+    data:
+      duration: 15
+      lookback: 10
+      filename: "{{ snapshot_create_file_path }}"
+  - alias: Send Oasira motion notification
+    action: notify.oasira
+    data:
+      title: "Motion detected"
+      message: >-
+        {{ sensor_name }} detected motion. Video from {{ camera_name }} at {{ time }}.
+      data:
+        media_source: "{{ snapshot_media_source }}"
+mode: parallel

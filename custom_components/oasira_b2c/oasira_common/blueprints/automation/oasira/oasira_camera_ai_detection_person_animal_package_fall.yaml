@@ -124,6 +124,8 @@ action:
               title: "Fall detected!"
               message: >-
                 {{ sensor_name }} detected a possible fall. Video from {{ camera_name }} at {{ time }}.
+              data:
+                media_source: '{{ snapshot_media_source }}'
       - conditions:
           - condition: template
             value_template: >-
@@ -150,6 +152,8 @@ action:
               title: "Animal detected"
               message: >-
                 {{ sensor_name }} detected an animal. Video from {{ camera_name }} at {{ time }}.
+              data:
+                media_source: '{{ snapshot_media_source }}'
       - conditions:
           - condition: template
             value_template: >-
@@ -163,5 +167,7 @@ action:
               title: "Package detected"
               message: >-
                 {{ sensor_name }} detected a package. Video from {{ camera_name }} at {{ time }}.
+              data:
+                media_source: '{{ snapshot_media_source }}'
     default: []
 mode: parallel

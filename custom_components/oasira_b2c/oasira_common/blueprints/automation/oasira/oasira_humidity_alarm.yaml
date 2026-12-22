@@ -13,20 +13,46 @@ blueprint:
             - domain:
                 - sensor
           multiple: true
-    high_sensor:
-      name: High Humidity Value Sensor
-      description: The sensor that provides the level of humidity configured to trigger an alert.
+    high_humidity:
+      name: High Humidity Threshold
+      description: Trigger an alert when humidity rises above this percentage.
+      default: 75
       selector:
-        entity:
-          domain: sensor
-    low_sensor:
-      name: Low Humidity Value Sensor
-      description: The sensor that provides the level of humidity configured to trigger an alert.
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
+    low_humidity:
+      name: Low Humidity Threshold
+      description: Trigger an alert when humidity falls below this percentage.
+      default: 40
       selector:
-        entity:
-          domain: sensor
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"
+          mode: box
 
 
+    oasira_notify_enabled:
+      name: Send Oasira notification
+      default: false
+      selector:
+        boolean: {}
+    oasira_notify_title:
+      name: Oasira notification title
+      default: "Oasira notification"
+      selector:
+        text: {}
+    oasira_notify_message:
+      name: Oasira notification message
+      description: Enter the message to send when notifications are enabled. Supports Home Assistant templates.
+      default: ""
+      selector:
+        text: {}
     additional_actions:
       name: Additional Actions
       description: Add additional actions to execute (Optional)
@@ -37,15 +63,24 @@ blueprint:
 trigger:
   - platform: numeric_state
     entity_id: !input humidsensor
-    above: !input high_sensor
+    above: !input high_humidity
     value_template: "{{ value | float(none) }}"
   - platform: numeric_state
     entity_id: !input humidsensor
-    below: !input low_sensor
+    below: !input low_humidity
     value_template: "{{ value | float(none) }}"
 
 action:
 
+  - variables:
+      oasira_notify_enabled: !input oasira_notify_enabled
+  - if: "{{ oasira_notify_enabled }}"
+    then:
+      - action: notify.oasira
+        continue_on_error: true
+        data:
+          title: !input oasira_notify_title
+          message: !input oasira_notify_message
   - choose: []
     continue_on_error: true
     default: !input additional_actions

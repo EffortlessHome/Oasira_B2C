@@ -1,6 +1,6 @@
 blueprint:
   name: Smart Oven/Stove Temperature Sensor Conversion End Automation
-  description: Set the end run action(s) to take to convert a dumb oven or stove into a smart one. The automation runs every 30 minutes. How much should the temp have dropped in that timeframe to trigger.
+  description: Detect when the oven or stove temperature falls by the configured amount over 30 minutes. Each comparison starts on the hour or half-hour; an in-progress comparison is lost if Home Assistant restarts or automations are reloaded.
   domain: automation
   author: Oasira Business
   input:
@@ -15,7 +15,7 @@ blueprint:
           multiple: false
 
     numdegrees:
-      description: The number of degrees of temperature drop since last reading.
+      description: The number of degrees of temperature decrease over 30 minutes.
       name: Number of degrees dropped
       default: 10
       selector:
@@ -26,6 +26,22 @@ blueprint:
           mode: slider
 
 
+    oasira_notify_enabled:
+      name: Send Oasira notification
+      default: false
+      selector:
+        boolean: {}
+    oasira_notify_title:
+      name: Oasira notification title
+      default: "Oasira notification"
+      selector:
+        text: {}
+    oasira_notify_message:
+      name: Oasira notification message
+      description: Enter the message to send when notifications are enabled. Supports Home Assistant templates.
+      default: ""
+      selector:
+        text: {}
     additional_actions:
       name: Additional Actions
       description: Add additional actions to execute (Optional)
@@ -35,24 +51,34 @@ blueprint:
 
 triggers:
   - trigger: time_pattern
-    minutes: "30"
-  - trigger: time_pattern
-    minutes: "59"
+    minutes: "/30"
 
 variables:
-
-  previous_temp: >-
-    {{ state_attr(input.oventempsensor, 'last_updated') | default(0) |
-    float }}
-
-conditions:
-  - condition: template
-    value_template: >
-      {% set current_temp = states(input.oventempsensor) | float %} {{
-      (previous_temp - current_temp ) >= input.numdegrees }}
+  oven_temperature_sensor: !input oventempsensor
+  temperature_change: !input numdegrees
 
 action:
 
+  - variables:
+      initial_temperature: "{{ states(oven_temperature_sensor) }}"
+  - delay: "00:30:00"
+  - condition: template
+    value_template: >-
+      {{ is_number(initial_temperature) and is_number(states(oven_temperature_sensor)) and
+         (initial_temperature | float - states(oven_temperature_sensor) | float) >=
+         (temperature_change | float) }}
+  - variables:
+      oasira_notify_enabled: !input oasira_notify_enabled
+  - if: "{{ oasira_notify_enabled }}"
+    then:
+      - action: notify.oasira
+        continue_on_error: true
+        data:
+          title: !input oasira_notify_title
+          message: !input oasira_notify_message
   - choose: []
     continue_on_error: true
     default: !input additional_actions
+
+mode: parallel
+max: 10

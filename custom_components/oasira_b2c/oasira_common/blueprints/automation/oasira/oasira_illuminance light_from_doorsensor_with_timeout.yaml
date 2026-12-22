@@ -19,8 +19,7 @@ blueprint:
       name: Area
       description: The area whose lights will be controlled
       selector:
-        target:
-          area: {}
+        area: {}
     light_timeout:
       name: Light Timeout
       description: How long to let the light stay on after opening the door.
@@ -92,7 +91,7 @@ action:
           - service: light.turn_on
             continue_on_error: true
             target:
-              area: !input area_input
+              area_id: !input area_input
           - delay:
               hours: 0
               minutes: 0
@@ -102,10 +101,9 @@ action:
           - service: homeassistant.turn_off
             continue_on_error: true
             target:
-              area: !input area_input
+              area_id: !input area_input
           - choose: []
             continue_on_error: true
             default: !input additional_actions            
     default: []
-
 

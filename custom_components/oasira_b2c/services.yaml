@@ -96,4 +96,4 @@ remove_virtual_power_device:
 
 deploy_latest_config:
   name: Deploy latest config
-  description: Deploy latest Oasira blueprints
+  description: Copy missing packaged Oasira blueprints without replacing existing files.

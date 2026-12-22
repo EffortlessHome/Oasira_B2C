@@ -282,7 +282,7 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _deploy_latest_config_sync(hass: HomeAssistant):
     """Synchronous helper for deploying shared and local config."""
     shared_package_dir = os.path.dirname(os.path.abspath(__file__))
-    integration_dir = os.path.dirname(shared_package_dir)
+    integration_dir = os.path.dirname(os.path.dirname(shared_package_dir))
     deploy_blueprints(hass, integration_dir)
 
 

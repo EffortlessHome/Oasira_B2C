@@ -95,7 +95,7 @@ No additional setup needed. Integration automatically:
 
 #### Packaged Assets
 - `blueprints/` automation and script blueprints
-- `deploy_latest_config` copies missing blueprints into HA blueprint directory (preserves existing user files)
+- `deploy_latest_config` copies missing blueprints into the HA blueprint directory (preserves existing user files). Home Assistant logs report copied and preserved counts; deployment fails if no packaged blueprint source exists.
 - No frontend panels or static `www` assets shipped with integration
 
 ## Shared Architecture (Consolidation)

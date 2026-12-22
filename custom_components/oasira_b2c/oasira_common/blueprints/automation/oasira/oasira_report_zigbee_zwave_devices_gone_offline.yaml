@@ -27,6 +27,22 @@ blueprint:
                 - lock
                 - light
                 - binary_sensor
+    oasira_notify_enabled:
+      name: Send Oasira notification
+      default: false
+      selector:
+        boolean: {}
+    oasira_notify_title:
+      name: Oasira notification title
+      default: "Oasira notification"
+      selector:
+        text: {}
+    oasira_notify_message:
+      name: Oasira notification message
+      description: Enter the message to send when notifications are enabled. Supports Home Assistant templates. Use {{ offline_devices }} for the offline devices.
+      default: ""
+      selector:
+        text: {}
     actions:
       name: Actions
       description: Take any actions here. Use the param {{offline_devices}} in your message to inform what is offline.
@@ -55,6 +71,15 @@ trigger:
 condition:
   - "{{ offline_devices != '' }}"
 action:
+  - variables:
+      oasira_notify_enabled: !input oasira_notify_enabled
+  - if: "{{ oasira_notify_enabled }}"
+    then:
+      - action: notify.oasira
+        continue_on_error: true
+        data:
+          title: !input oasira_notify_title
+          message: !input oasira_notify_message
   - choose: []
     continue_on_error: true
     default: !input actions

@@ -250,6 +250,23 @@ blueprint:
       description: Select actions to run at diferent moments on the update process
       collapsed: true
       input:
+        oasira_notify_enabled:
+          name: Send Oasira notification after updates
+          description: The notification may not run if an update restarts Home Assistant.
+          default: false
+          selector:
+            boolean: {}
+        oasira_notify_title:
+          name: Oasira notification title
+          default: "Oasira notification"
+          selector:
+            text: {}
+        oasira_notify_message:
+          name: Oasira notification message
+          description: Enter the message to send when notifications are enabled. Supports Home Assistant templates.
+          default: ""
+          selector:
+            text: {}
         actions_pre_update:
           name: Pre-update actions (optional)
           description: 'Actions to execute before the backup or any update starts.
@@ -1134,6 +1151,16 @@ action:
           - '{{ true }}'
         sequence: !input actions_pos_update
     default: []
+
+  - variables:
+      oasira_notify_enabled: !input oasira_notify_enabled
+  - if: "{{ oasira_notify_enabled }}"
+    then:
+      - action: notify.oasira
+        continue_on_error: true
+        data:
+          title: !input oasira_notify_title
+          message: !input oasira_notify_message
 
     ########## Done! ##########
   - if: "{{ input_verbose_logging_bool }}"

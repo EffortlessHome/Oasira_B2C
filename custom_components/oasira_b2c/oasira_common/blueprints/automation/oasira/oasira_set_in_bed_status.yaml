@@ -30,7 +30,7 @@ blueprint:
       name: Area
       description: Enter the area to target (e.g., 'bedroom').
       selector:
-        area:
+        area: {}
 
 trigger:
   - platform: time_pattern

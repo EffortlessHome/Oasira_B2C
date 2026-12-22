@@ -121,7 +121,32 @@ data:
 
 No `configuration.yaml`, custom panel, or external-directory configuration is required.
 
-The integration does not currently ship frontend assets. The `deploy_latest_config` service copies packaged automation and script blueprints into the Home Assistant blueprint directory without overwriting existing files.
+The integration does not currently ship frontend assets. The `deploy_latest_config` service and Deploy Latest Oasira Config button copy missing packaged automation and script blueprints into the Home Assistant blueprint directory without overwriting existing files. The Home Assistant logs report how many files were copied or preserved, and missing blueprint sources cause deployment to fail.
+
+Alert and event blueprints can optionally send an Oasira notification with a
+configured title and message. Notifications are disabled by default; enable
+them and enter a message in the automation's blueprint settings. Titles and
+messages support Home Assistant templates. The auto-update notification runs
+after its update actions and may not run if an update restarts Home Assistant.
+Previously deployed blueprint files are not overwritten automatically; update
+those copies separately to make the new settings available.
+After updating the door-activated or motion-activated lighting blueprints,
+reselect the area in existing automations if Home Assistant reports an invalid
+area input.
+
+The humidity alarm uses numeric percentage thresholds, defaulting to 75% high
+and 40% low. Existing automations that used threshold sensors must be
+reconfigured with their desired numeric values after updating the blueprint.
+
+The camera motion recording blueprint records a 15-second clip and sends an
+Oasira motion notification with its media source, without AI analysis. Clips
+are written directly under `/media` using the camera entity ID and a timestamp.
+The camera must support recording, and Home Assistant must allow writes there.
+
+The oven start and end blueprints compare temperature readings 30 minutes
+apart, beginning on the hour and half-hour. Comparisons in progress are lost
+when Home Assistant restarts or automations are reloaded. Nonnumeric readings
+do not trigger actions.
 
 ### Required Information
 
