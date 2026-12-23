@@ -142,6 +142,8 @@ action:
               title: "Person detected"
               message: >-
                 {{ sensor_name }} detected a person. Video from {{ camera_name }} at {{ time }}.
+                data:
+                  media_source: '{{ snapshot_media_source }}'
       - conditions:
           - condition: template
             value_template: >-

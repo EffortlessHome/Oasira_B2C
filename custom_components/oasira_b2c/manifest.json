@@ -6,7 +6,8 @@
   ],
   "config_flow": true,
   "dependencies": [
-    "recorder"
+    "recorder",
+    "backup"
   ],
   "documentation": "https://www.oasira.ai",
   "iot_class": "cloud_polling",

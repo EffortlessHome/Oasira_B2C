@@ -30,7 +30,7 @@ variables:
   camera_name: "{{ state_attr(camera, 'friendly_name') | default(camera, true) }}"
   time: "{{ now().strftime('%H:%M') }}"
   snapshot_create_file_path: >-
-    /media/oasira_{{ camera.split('.')[1] }}_{{ now().strftime('%Y%m%d-%H%M%S-%f') }}.mp4
+    /media/snapshots/{{ camera_name }}/{{ now().strftime('%Y%m%d-%H%M%S-%f') }}.mp4
   snapshot_media_source: >-
     {{ snapshot_create_file_path | replace('/media','media-source://media_source/local') }}
 
