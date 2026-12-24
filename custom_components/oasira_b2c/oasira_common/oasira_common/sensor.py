@@ -259,7 +259,7 @@ class AverageHumiditySensor(SensorEntity, RestoreEntity):
 
     def __init__(self) -> None:
         """Initialize the sensor."""
-        self._state = ""
+        self._state = None
 
     @property
     def unique_id(self) -> str:
@@ -287,6 +287,7 @@ class AverageHumiditySensor(SensorEntity, RestoreEntity):
         group_state = self.hass.states.get(group_entity_id)
         if not group_state:
             _LOGGER.debug(f"Group {group_entity_id} not found.")
+            self._state = None
             return
 
         # Get all entities in the group
@@ -321,7 +322,7 @@ class AverageHumiditySensor(SensorEntity, RestoreEntity):
             _LOGGER.debug(
                 f"No numeric values found for entities in group {group_entity_id}."
             )
-            self._state = -1
+            self._state = None
 
 
 class AverageTemperatureSensor(SensorEntity, RestoreEntity):
@@ -338,7 +339,7 @@ class AverageTemperatureSensor(SensorEntity, RestoreEntity):
 
     def __init__(self) -> None:
         """Initialize the sensor."""
-        self._state = ""
+        self._state = None
 
     @property
     def unique_id(self) -> str:
@@ -366,6 +367,7 @@ class AverageTemperatureSensor(SensorEntity, RestoreEntity):
         group_state = self.hass.states.get(group_entity_id)
         if not group_state:
             _LOGGER.debug(f"Group {group_entity_id} not found.")
+            self._state = None
             return
 
         # Get all entities in the group
@@ -400,7 +402,7 @@ class AverageTemperatureSensor(SensorEntity, RestoreEntity):
             _LOGGER.debug(
                 f"No numeric values found for entities in group {group_entity_id}."
             )
-            self._state = -1
+            self._state = None
 
 
 class VirtualIlluminanceSensor(SensorEntity, RestoreEntity):

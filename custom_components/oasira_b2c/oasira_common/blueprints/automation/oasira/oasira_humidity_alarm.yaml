@@ -64,11 +64,9 @@ trigger:
   - platform: numeric_state
     entity_id: !input humidsensor
     above: !input high_humidity
-    value_template: "{{ value | float(none) }}"
   - platform: numeric_state
     entity_id: !input humidsensor
     below: !input low_humidity
-    value_template: "{{ value | float(none) }}"
 
 action:
 

@@ -34,16 +34,22 @@ blueprint:
       selector:
         action: {}
 trigger:
-  - platform: numeric_state
-    entity_id: !input indoortempsensor
-    below: !input upcomingweathertempsensor
-    value_template: "{{ value | float(none) }}"
+  - platform: state
+    entity_id:
+      - !input indoortempsensor
+      - !input upcomingweathertempsensor
 
 variables:
   indoortemp: !input indoortempsensor
   upcomingtemp: !input upcomingweathertempsensor
   displaytempupcoming: "{{ states(upcomingtemp)  }}"
   displaytempindoor: "{{ states(indoortemp)  }}"
+
+condition:
+  - condition: template
+    value_template: >-
+      {{ is_number(states(indoortemp)) and is_number(states(upcomingtemp)) and
+         (states(indoortemp) | float) < (states(upcomingtemp) | float) }}
 
 action:
 

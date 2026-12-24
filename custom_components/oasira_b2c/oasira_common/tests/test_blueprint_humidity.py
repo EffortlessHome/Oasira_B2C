@@ -28,7 +28,22 @@ class HumidityBlueprintTest(unittest.TestCase):
             self.assertIsInstance(trigger["entity_id"], BlueprintInput)
             self.assertEqual(trigger[direction], BlueprintInput(threshold))
             self.assertIsInstance(trigger[direction], BlueprintInput)
-            self.assertEqual(trigger["value_template"], "{{ value | float(none) }}")
+            self.assertNotIn("value_template", trigger)
+
+    def test_weather_climate_compares_sensor_states(self):
+        blueprint = load_blueprint("oasira_weather_climate_control.yaml")
+        trigger = blueprint["trigger"][0]
+        self.assertEqual(trigger["platform"], "state")
+        self.assertEqual(
+            trigger["entity_id"],
+            [
+                BlueprintInput("indoortempsensor"),
+                BlueprintInput("upcomingweathertempsensor"),
+            ],
+        )
+        value_template = blueprint["condition"][0]["value_template"]
+        self.assertIn("is_number(states(indoortemp))", value_template)
+        self.assertIn("is_number(states(upcomingtemp))", value_template)
 
 
 if __name__ == "__main__":
