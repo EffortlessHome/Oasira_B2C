@@ -10,8 +10,10 @@ import aiohttp
 
 from homeassistant.components.conversation import (
     ConversationEntity,
+    ConversationEntityFeature,
     ConversationInput,
     ConversationResult,
+    HOME_ASSISTANT_AGENT,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -45,6 +47,7 @@ class OasiraConversationEntity(ConversationEntity):
 
     _attr_has_entity_name = True
     _attr_name = "Oasira Assistant"
+    _attr_supported_features = ConversationEntityFeature.CONTROL
 
     def __init__(self, entry: ConfigEntry, data: dict[str, Any]) -> None:
         """Initialize the conversation entity."""
@@ -106,6 +109,19 @@ class OasiraConversationEntity(ConversationEntity):
                 response=intent_response, conversation_id=conversation_id
             )
 
+        ha_response = await self._async_process_home_assistant_intent(user_input)
+        if ha_response is not None:
+            response = ha_response.get("response", {})
+            speech = response.get("speech", {}).get("plain", {}).get("speech")
+            intent_response.async_set_speech(
+                speech if isinstance(speech, str) and speech else "Done."
+            )
+            return ConversationResult(
+                response=intent_response,
+                conversation_id=ha_response.get("conversation_id")
+                or conversation_id,
+            )
+
         messages = self._history.setdefault(conversation_id, [])
         messages.append({"role": "user", "content": text})
 
@@ -149,6 +165,36 @@ class OasiraConversationEntity(ConversationEntity):
         return ConversationResult(
             response=intent_response, conversation_id=conversation_id
         )
+
+    async def _async_process_home_assistant_intent(
+        self, user_input: ConversationInput
+    ) -> dict[str, Any] | None:
+        """Run recognized Home Assistant intents, returning None when unmatched."""
+        service_data: dict[str, str] = {
+            "text": user_input.text,
+            "language": user_input.language,
+            "agent_id": HOME_ASSISTANT_AGENT,
+        }
+        if user_input.conversation_id:
+            service_data["conversation_id"] = user_input.conversation_id
+
+        result = await self.hass.services.async_call(
+            "conversation",
+            "process",
+            service_data,
+            blocking=True,
+            context=user_input.context,
+            return_response=True,
+        )
+        response = result.get("response", {}) if isinstance(result, dict) else {}
+        error = response.get("error", {}) if isinstance(response, dict) else {}
+        if (
+            isinstance(error, dict)
+            and error.get("code")
+            == intent.IntentResponseErrorCode.NO_INTENT_MATCH.value
+        ):
+            return None
+        return result if isinstance(result, dict) else {}
 
     async def _async_call_agent(
         self,

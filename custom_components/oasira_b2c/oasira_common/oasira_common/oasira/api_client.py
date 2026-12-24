@@ -1048,57 +1048,6 @@ class OasiraAPIClient:
 
     # ==================== Home Assistant API Methods ====================
 
-    async def update_device_tracker(self, ha_url: str, ha_token: str, dev_id: str, gps: List[float], gps_accuracy: int = 12) -> Dict[str, Any]:
-        """Update device tracker location in Home Assistant.
-        
-        Args:
-            ha_url: Home Assistant URL
-            ha_token: Home Assistant long-lived access token
-            dev_id: Device ID
-            gps: GPS coordinates [latitude, longitude]
-            gps_accuracy: GPS accuracy in meters
-            
-        Returns:
-            Home Assistant API response
-        """
-        url = f"{ha_url}/api/services/device_tracker/see"
-        headers = {
-            "Authorization": f"Bearer {ha_token}",
-            "Content-Type": "application/json",
-        }
-        data = {
-            "dev_id": dev_id,
-            "gps": gps,
-            "gps_accuracy": gps_accuracy,
-            "source_type": "gps",
-        }
-        
-        if self._session is None:
-            raise OasiraAPIError("Session not initialized. Use async context manager.")
-        
-        try:
-            async with self._session.post(
-                url, json=data, headers=headers, timeout=REQUEST_TIMEOUT
-            ) as response:
-                content = await response.text()
-                
-                if response.status not in [200, 201]:
-                    _LOGGER.error(
-                        "HA device tracker update failed with status %s", response.status
-                    )
-                    raise OasiraAPIError(
-                        f"HA device tracker update failed with status {response.status}"
-                    )
-                
-                return json.loads(content) if content else {"status": "success"}
-                
-        except aiohttp.ClientError as e:
-            _LOGGER.error(
-                "Network error during HA device tracker update (%s)",
-                type(e).__name__,
-            )
-            raise OasiraAPIError("Network error during HA device tracker update") from e
-
     async def send_ha_notification(self, fcm_token: str, notification_data: Dict[str, Any], oauth_access_token: str) -> Dict[str, Any]:
         """Send push notification via Firebase Cloud Messaging for Home Assistant.
         

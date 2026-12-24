@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta
 from random import uniform
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, NAME
+
+ENERGY_UPDATE_INTERVAL = timedelta(minutes=1)
 
 
 def _sanitize_unique_id(value: str) -> str:
@@ -24,6 +31,23 @@ def _sanitize_unique_id(value: str) -> str:
     ).strip("_")
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _is_entity_active(entity_id: str, state: Any) -> bool:
+    """Return whether a source entity is actively consuming estimated power."""
+    if entity_id.startswith("climate."):
+        hvac_action = state.attributes.get("hvac_action", "")
+        return str(hvac_action).lower() in {"heating", "cooling"}
+
+    return str(state.state).lower() not in {
+        "off",
+        "idle",
+        "standby",
+        "unknown",
+        "unavailable",
+        "not_home",
+        "none",
+    }
 
 
 class VirtualPowerSensor(SensorEntity, RestoreEntity):
@@ -97,25 +121,12 @@ class VirtualPowerSensor(SensorEntity, RestoreEntity):
         """Return the unit of measurement."""
         return "W"
 
-    @staticmethod
-    def _is_active_state(state: str) -> bool:
-        """Return True if a source entity state indicates active power usage."""
-        return state.lower() not in {
-            "off",
-            "idle",
-            "standby",
-            "unknown",
-            "unavailable",
-            "not_home",
-            "none",
-        }
-
     async def async_update_virtual_power(self):
         """Update the power consumption based on the linked entity's state."""
         state = self.hass.states.get(self._entity_id)
 
         if state:
-            active = self._is_active_state(state.state)
+            active = _is_entity_active(self._entity_id, state)
             _LOGGER.info(
                 "[VirtualPowerSensor] Entity: %s, State: %s, Active: %s, Configured Watts: %s",
                 self._entity_id,
@@ -247,6 +258,122 @@ class VirtualPowerSensorAlwaysOn(SensorEntity, RestoreEntity):
         await super().async_will_remove_from_hass()
 
 
+class VirtualEnergySensor(SensorEntity, RestoreEntity):
+    """Track estimated energy consumption for one virtual power profile."""
+
+    _attr_should_poll = False
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = "total_increasing"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        name: str,
+        watts: float,
+        profile_key: str,
+        entity_id: str | None = None,
+        always_on: bool = False,
+    ) -> None:
+        """Initialize the profile energy sensor."""
+        self.hass = hass
+        self._watts = float(watts)
+        self._entity_id = entity_id
+        self._always_on = always_on
+        self._active = always_on
+        self._state = 0.0
+        self._last_update: datetime | None = None
+        self._unsubscribers: list[Any] = []
+        self._attr_name = f"{name}_virtual_energy"
+        self._attr_unique_id = (
+            f"virtual_energy_{_sanitize_unique_id(profile_key)}"
+        )
+
+    @property
+    def native_value(self) -> float:
+        """Return accumulated energy in kWh."""
+        return self._state
+
+    @property
+    def native_unit_of_measurement(self) -> str:
+        """Return the energy unit."""
+        return "kWh"
+
+    @property
+    def device_info(self) -> dict[str, Any]:
+        """Group virtual energy sensors under the Oasira device."""
+        return {
+            "identifiers": {(DOMAIN, NAME)},
+            "name": NAME,
+            "manufacturer": NAME,
+        }
+
+    def _async_accumulate(self, now: datetime) -> None:
+        """Integrate estimated watts over the elapsed interval."""
+        if self._last_update is not None and self._active:
+            elapsed_seconds = max((now - self._last_update).total_seconds(), 0)
+            self._state += self._watts * elapsed_seconds / 3_600_000
+        self._last_update = now
+
+    @callback
+    def _async_update_energy(self, now: datetime) -> None:
+        """Update energy on a timer tick."""
+        self._async_accumulate(now)
+        self.async_write_ha_state()
+
+    @callback
+    def _async_source_state_changed(self, event) -> None:
+        """Integrate to a source state change and update whether it is active."""
+        self._async_accumulate(dt_util.utcnow())
+        new_state = event.data.get("new_state")
+        self._active = bool(
+            new_state
+            and _is_entity_active(self._entity_id, new_state)
+        )
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        """Restore accumulated energy and start tracking this profile."""
+        await super().async_added_to_hass()
+        if (last_state := await self.async_get_last_state()) is not None:
+            try:
+                self._state = max(float(last_state.state), 0.0)
+            except (TypeError, ValueError):
+                self._state = 0.0
+
+        self._last_update = dt_util.utcnow()
+        if self._always_on:
+            self._active = True
+        elif self._entity_id:
+            source_state = self.hass.states.get(self._entity_id)
+            self._active = bool(
+                source_state
+                and _is_entity_active(self._entity_id, source_state)
+            )
+            self._unsubscribers.append(
+                async_track_state_change_event(
+                    self.hass,
+                    [self._entity_id],
+                    self._async_source_state_changed,
+                )
+            )
+
+        self._unsubscribers.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_update_energy,
+                ENERGY_UPDATE_INTERVAL,
+            )
+        )
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Remove state and timer listeners."""
+        for unsubscribe in self._unsubscribers:
+            unsubscribe()
+        self._unsubscribers.clear()
+        await super().async_will_remove_from_hass()
+
+
 class FakeDeviceVirtualPowerSensor(SensorEntity, RestoreEntity):
     """Representation of a fake device virtual power sensor."""
 
@@ -303,138 +430,3 @@ class FakeDeviceVirtualPowerSensor(SensorEntity, RestoreEntity):
                 self._state = float(last_state.state)
             except (TypeError, ValueError):
                 self._state = None
-
-
-class TotalEnergySensor(SensorEntity, RestoreEntity):
-    """Representation of a total virtual energy sensor."""
-
-    _attr_should_poll = False
-
-    def __init__(self, hass: HomeAssistant):
-        """Initialize the total virtual energy sensor."""
-        self.hass = hass
-        self._state = 0.0
-        entity_id = f"sensor.total_virtual_energy_usage"
-        self._entity_id = entity_id
-        self._attr_name = f"{entity_id}_energy"
-        self._attr_unique_id = f"power_{entity_id}"
-        self._unsubscribers: list[Any] = []
-
-    @property
-    def name(self):
-        """Return the name of the sensor."""
-        return "Total Virtual Energy Usage"
-
-    @property
-    def device_info(self):
-        """Return information about the device."""
-        return {
-            "identifiers": {(DOMAIN, NAME)},
-            "name": NAME,
-            "manufacturer": NAME,
-        }
-
-    @property
-    def unique_id(self):
-        """Return a unique ID."""
-        return self._attr_unique_id
-
-    @property
-    def state(self):
-        """Return the total energy usage in kWh."""
-        return self._state
-
-    @property
-    def device_class(self) -> str:
-        """Return the device_class of the sensor."""
-        return "energy"
-
-    @property
-    def state_class(self) -> str:
-        """Return the state_class of the sensor."""
-        return "total"
-
-    @property
-    def unit_of_measurement(self):
-        """Return the unit of measurement."""
-        return "kWh"
-
-    @staticmethod
-    def _is_active_state(state: str) -> bool:
-        """Return True if a source entity state indicates active power usage."""
-        return state.lower() not in {
-            "off",
-            "idle",
-            "standby",
-            "unknown",
-            "unavailable",
-            "not_home",
-            "none",
-        }
-
-    async def _async_recalculate_total_kw(self) -> None:
-        """Recalculate total estimated home power usage from configured profiles."""
-        profiles = self.hass.data.get(DOMAIN, {}).get("virtual_power_profiles", [])
-        total_watts = 0.0
-
-        for profile in profiles:
-            # Include all virtual power sensors in the total (both light and climate)
-            # The "light" flag is no longer used to exclude entities from total
-
-            try:
-                wattage = float(profile.get("wattage", 0.0))
-            except (TypeError, ValueError):
-                continue
-
-            if profile.get("always_on", False):
-                total_watts += wattage
-                continue
-
-            source_entity_id = profile.get("entity_id")
-            if not source_entity_id:
-                continue
-
-            source_state = self.hass.states.get(source_entity_id)
-            if source_state and self._is_active_state(source_state.state):
-                total_watts += wattage
-
-        self._state = round(total_watts / 1000, 3)
-        self.async_write_ha_state()
-
-    async def async_added_to_hass(self):
-        """Restore previous state when entity is added."""
-        await super().async_added_to_hass()
-
-        if (last_state := await self.async_get_last_state()) is not None:
-            try:
-                self._state = float(last_state.state)
-            except (TypeError, ValueError):
-                self._state = 0.0
-
-        tracked_entities = {
-            profile.get("entity_id")
-            for profile in self.hass.data.get(DOMAIN, {}).get("virtual_power_profiles", [])
-            if profile.get("entity_id")
-            and not profile.get("always_on", False)
-        }
-
-        if tracked_entities:
-            async def async_callback(*_):
-                await self._async_recalculate_total_kw()
-            unsubscribe = async_track_state_change_event(
-                self.hass,
-                list(tracked_entities),
-                lambda *_: self.hass.loop.call_soon_threadsafe(
-                    lambda: self.hass.async_create_task(self._async_recalculate_total_kw())
-                ),
-            )
-            self._unsubscribers.append(unsubscribe)
-
-        await self._async_recalculate_total_kw()
-
-    async def async_will_remove_from_hass(self) -> None:
-        """Clean up callbacks when the entity is removed."""
-        for unsubscribe in self._unsubscribers:
-            unsubscribe()
-        self._unsubscribers.clear()
-        await super().async_will_remove_from_hass()

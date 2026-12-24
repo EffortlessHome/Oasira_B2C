@@ -37,7 +37,6 @@ from .oasira_common.oasira_common.binary_sensor import (  # noqa: F401
     CarbonMonoxideGroup,
     DoorGroup,
     InBedSensor,
-    MonitoringAlarm,
     MoistureGroup,
     SecurityMotionGroup,
     SleepingSensor,
@@ -76,7 +75,6 @@ from .oasira_common.oasira_common.const import (  # noqa: F401
 )
 from .oasira_common.oasira_common.conversation import OasiraConversationEntity  # noqa: F401
 from .oasira_common.oasira_common.device_stream import OasiraHomeDeviceStreamer  # noqa: F401
-from .oasira_common.oasira_common.device_tracker import OasiraDeviceTracker  # noqa: F401
 from .oasira_common.oasira_common.deviceclassgroupsync import DeviceClassGroupSync  # noqa: F401
 from .oasira_common.oasira_common.event import EventHandler  # noqa: F401
 from .oasira_common.oasira_common.facerecognition import PersonFaceRecognitionSensor  # noqa: F401
@@ -97,7 +95,6 @@ from .oasira_common.oasira_common.sensor import (  # noqa: F401
     ConfigSensor,
     HighTemperatureTomorrowSensor,
     OasiraAddonStatusSensor,
-    TotalEnergySensor,
     VirtualIlluminanceSensor,
     VirtualPowerSensor,
 )
@@ -107,12 +104,10 @@ from .oasira_common.oasira_common.stt import OasiraSTTEntity  # noqa: F401
 from .oasira_common.oasira_common.switch import (  # noqa: F401
     DisableMotionLightingSwitch,
     MedicalAlertAlarmSwitch,
-    MonitoringAlarmSwitch,
     PresenceSimulationSwitch,
 )
 from .oasira_common.oasira_common.virtualpowersensor import (  # noqa: F401
     FakeDeviceVirtualPowerSensor,
-    TotalEnergySensor,
     VirtualPowerSensor,
     VirtualPowerSensorAlwaysOn,
 )
@@ -161,11 +156,9 @@ __all__ = [
     "ConfigSensor",
     "HighTemperatureTomorrowSensor",
     "OasiraAddonStatusSensor",
-    "TotalEnergySensor",
     "VirtualIlluminanceSensor",
     # Binary sensors
     "BinaryMedAlertSensor",
-    "MonitoringAlarm",
     "SleepingSensor",
     "SomeoneHomeSensor",
     "SmartApplianceSensor",
@@ -178,7 +171,6 @@ __all__ = [
     "SmokeGroup",
     # Switches
     "MedicalAlertAlarmSwitch",
-    "MonitoringAlarmSwitch",
     "PresenceSimulationSwitch",
     "DisableMotionLightingSwitch",
     "SleepModeSwitch",

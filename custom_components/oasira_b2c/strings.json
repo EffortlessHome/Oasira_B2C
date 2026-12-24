@@ -41,7 +41,7 @@
     },
     "add_virtual_power_device": {
       "name": "Add virtual power device",
-      "description": "Add or update a virtual power profile used for total home consumption estimation"
+      "description": "Add or update a virtual power profile. Creates an estimated power sensor and a cumulative kWh energy sensor for the device."
     },
     "remove_virtual_power_device": {
       "name": "Remove virtual power device",

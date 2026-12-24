@@ -27,7 +27,6 @@ async def async_setup_entry(
     """Set up entities."""
     HASSComponent.set_hass(hass)
 
-    async_add_entities([MonitoringAlarm()])
     async_add_entities([SleepingSensor()])
     async_add_entities([SomeoneHomeSensor()])
     async_add_entities([SmokeGroup()])
@@ -460,76 +459,6 @@ class BinaryMedAlertSensor(BinarySensorEntity, RestoreEntity):
 
         if turnOn or turnOff:
             pass
-
-
-class MonitoringAlarm(BinarySensorEntity, RestoreEntity):
-    """Representation of a sensor."""
-
-    @property
-    def device_info(self):
-        """Return information about the device."""
-        return {
-            "identifiers": {(DOMAIN, NAME)},
-            "name": NAME,
-            "manufacturer": NAME,
-        }
-
-    async def async_added_to_hass(self):
-        self.async_on_remove(
-            self.hass.bus.async_listen(
-                "monitoring_alarm_switch_updated", self._handle_switch_event
-            )
-        )
-
-    async def _handle_switch_event(self, event):
-        self._state = "on" if event.data["is_on"] else "off"
-        self.async_write_ha_state()
-
-    @property
-    def device_class(self) -> BinarySensorDeviceClass | None:
-        """Return the device_class of the sensor."""
-        return None
-
-    def __init__(self) -> None:
-        """Initialize the sensor."""
-        self._state = "off"
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return "Monitoring Alarm Sensor"
-
-    @property
-    def unique_id(self) -> str:
-        """Return the unique ID of the sensor."""
-        return self.name
-
-    @property
-    def icon(self):
-        # Return the specified icon or a default one
-        return "mdi:shield-account-outline"
-
-    @property
-    def state(self):
-        """Return the state of the sensor."""
-        return self._state
-
-async def async_update(self) -> None:
-    """Fetch new state data for the sensor."""
-
-    entity_id = "switch.monitoringalarm"
-    switch_state = self.hass.states.get(entity_id)
-
-    # Safely retrieve the state
-    new_state = switch_state.state if switch_state is not None else None
-
-    turn_on = self._state == "off" and new_state == "on"
-    turn_off = self._state == "on" and new_state == "off"
-
-    self._state = new_state
-
-    if turn_on or turn_off:
-        pass
 
 
 class SleepingSensor(BinarySensorEntity, RestoreEntity):

@@ -8,7 +8,7 @@ from homeassistant.helpers import llm
 from dataclasses import dataclass
 
 # Supervisor Addon constants
-OASIRA_SUPERVISOR_ADDON_REPOSITORY = "oasira-addon-repository"
+OASIRA_SUPERVISOR_ADDON_REPOSITORY = "https://github.com/EffortlessHome/oasira_addon"
 OASIRA_SUPERVISOR_ADDON_SLUG = "oasira_cloud_bridge"
 
 from homeassistant.components.binary_sensor import (

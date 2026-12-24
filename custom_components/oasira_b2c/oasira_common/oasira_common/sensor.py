@@ -11,18 +11,24 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory, SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.device_registry import async_get as async_get_dev_reg
 
-from .const import DOMAIN, NAME, OASIRA_SUPERVISOR_ADDON_SLUG
+from .const import (
+    DOMAIN,
+    NAME,
+    OASIRA_SUPERVISOR_ADDON_REPOSITORY,
+    OASIRA_SUPERVISOR_ADDON_SLUG,
+)
 
 from .virtualpowersensor import (
     VirtualPowerSensor,
     VirtualPowerSensorAlwaysOn,
-    TotalEnergySensor,
+    VirtualEnergySensor,
 )
 
 
@@ -88,7 +94,75 @@ class OasiraAddonStatusSensor(SensorEntity, RestoreEntity):
 
 async def async_get_addon_state(hass: HomeAssistant) -> str | None:
     """Get the state of the Oasira add-on from Supervisor."""
-    return "unknown"
+    from homeassistant.components.hassio.handler import (
+        get_supervisor_passthrough_client,
+    )
+
+    supervisor = get_supervisor_passthrough_client(hass)
+    repository_response = await supervisor.send_command(
+        "/store/repositories", method="get"
+    )
+    repositories = (
+        repository_response.get("data")
+        if isinstance(repository_response, dict)
+        else None
+    )
+    if not isinstance(repositories, list):
+        raise HomeAssistantError(
+            "Supervisor returned an invalid add-on repository list."
+        )
+
+    expected_url = (
+        OASIRA_SUPERVISOR_ADDON_REPOSITORY.rstrip("/")
+        .removesuffix(".git")
+        .casefold()
+    )
+    repository = next(
+        (
+            item
+            for item in repositories
+            if isinstance(item, dict)
+            and isinstance(item.get("url"), str)
+            and item["url"].rstrip("/").removesuffix(".git").casefold()
+            == expected_url
+        ),
+        None,
+    )
+    if repository is None:
+        return "not installed"
+
+    repository_slug = repository.get("slug")
+    if not isinstance(repository_slug, str) or not repository_slug:
+        raise HomeAssistantError(
+            "Supervisor returned an invalid Oasira add-on repository."
+        )
+    addon_slug = f"{repository_slug}_{OASIRA_SUPERVISOR_ADDON_SLUG}"
+
+    addons_response = await supervisor.send_command("/addons", method="get")
+    addons = (
+        addons_response.get("data", {}).get("addons")
+        if isinstance(addons_response, dict)
+        and isinstance(addons_response.get("data"), dict)
+        else None
+    )
+    if not isinstance(addons, list):
+        raise HomeAssistantError(
+            "Supervisor returned an invalid installed add-on list."
+        )
+
+    addon = next(
+        (
+            item
+            for item in addons
+            if isinstance(item, dict) and item.get("slug") == addon_slug
+        ),
+        None,
+    )
+    if addon is None:
+        return "not installed"
+
+    state = addon.get("state")
+    return state if isinstance(state, str) else "unknown"
 
 
 
@@ -119,73 +193,12 @@ async def async_setup_entry(
 
     profiles = hass.data.get(DOMAIN, {}).get("virtual_power_profiles", [])
 
-    # If no stored profiles, discover light and climate entities and create profiles
-    if not profiles:
-        _LOGGER.info("No stored virtual power profiles discovered, auto-discovering from light/climate entities")
-        # Discover light entities
-        light_entities = hass.states.async_all("light")
-        for entity in light_entities:
-            entity_id = entity.entity_id
-            entity_type = entity.domain
-            # Determine wattage based on entity ID or use defaults
-            entity_lower = entity_id.lower()
-            if "bedroom" in entity_lower or "master" in entity_lower:
-                wattage = 9.0  # LED
-            elif "kitchen" in entity_lower:
-                wattage = 9.0  # LED
-            elif "bathroom" in entity_lower:
-                wattage = 9.0  # LED
-            elif "living" in entity_lower:
-                wattage = 9.0  # LED
-            else:
-                wattage = 9.0  # Default LED
-
-            profile_key = entity_id.replace(".", "_")
-            profile = {
-                "name": f"{entity_id}_virtual_power",
-                "entity_id": entity_id,
-                "wattage": wattage,
-                "always_on": False,
-                "key": profile_key,
-            }
-            profiles.append(profile)
-            _LOGGER.debug("Created virtual power profile from light entity: %s", entity_id)
-
-        # Discover climate entities
-        climate_entities = hass.states.async_all("climate")
-        for entity in climate_entities:
-            entity_id = entity.entity_id
-            # Determine wattage based on entity type
-            entity_lower = entity_id.lower()
-            if "ac" in entity_lower or "air" in entity_lower:
-                wattage = 1500.0  # AC
-            elif "heater" in entity_lower:
-                wattage = 1200.0  # Space heater
-            elif "heat" in entity_lower:
-                wattage = 1000.0  # Heat pump
-            elif "fan" in entity_lower:
-                wattage = 75.0  # Fan
-            elif "mini" in entity_lower:
-                wattage = 800.0  # Mini-split
-            else:
-                wattage = 1500.0  # Default AC
-
-            profile_key = entity_id.replace(".", "_")
-            profile = {
-                "name": f"{entity_id}_virtual_power",
-                "entity_id": entity_id,
-                "wattage": wattage,
-                "always_on": False,
-                "key": profile_key,
-            }
-            profiles.append(profile)
-            _LOGGER.debug("Created virtual power profile from climate entity: %s", entity_id)
-
     for profile in profiles:
         name = profile.get("name") or profile.get("entity_id") or "virtual_device"
         wattage = profile.get("wattage", 0)
         always_on = bool(profile.get("always_on", False))
-        profile_key = profile.get("key")
+        entity_id = profile.get("entity_id")
+        profile_key = profile.get("key") or entity_id or name
 
         if always_on:
             _LOGGER.debug(
@@ -196,25 +209,32 @@ async def async_setup_entry(
             powerentities.append(
                 VirtualPowerSensorAlwaysOn(hass, name, wattage, profile_key)
             )
-            continue
-
-        entity_id = profile.get("entity_id")
-        if not entity_id:
+        elif not entity_id:
             _LOGGER.debug("Skipping virtual profile without entity_id: %s", profile)
             continue
+        else:
+            _LOGGER.debug(
+                "Adding linked virtual device: %s (%s) with wattage: %s",
+                name,
+                entity_id,
+                wattage,
+            )
+            powerentities.append(
+                VirtualPowerSensor(hass, entity_id, wattage, name, profile_key)
+            )
 
-        _LOGGER.debug(
-            "Adding linked virtual device: %s (%s) with wattage: %s",
-            name,
-            entity_id,
-            wattage,
-        )
         powerentities.append(
-            VirtualPowerSensor(hass, entity_id, wattage, name, profile_key)
+            VirtualEnergySensor(
+                hass,
+                name,
+                wattage,
+                str(profile_key),
+                entity_id=entity_id,
+                always_on=always_on,
+            )
         )
 
     async_add_entities(powerentities)
-    async_add_entities([TotalEnergySensor(hass)])
 
 
 async def _load_virtual_devices(hass, file_path):

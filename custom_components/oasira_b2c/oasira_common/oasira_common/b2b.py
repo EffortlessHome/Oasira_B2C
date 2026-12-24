@@ -51,8 +51,8 @@ ATTR_DATA = "data"
 
 from .area_manager import AreaManager
 from .backup import async_notify_backup_listeners
-from .card import async_register_card
-from .care_stream import (
+from ...card import async_register_card
+from ...care_stream import (
     CONF_CARE_API_KEY,
     CONF_CARE_API_URL,
     CONF_NO_MOVEMENT_MINUTES,
@@ -78,17 +78,10 @@ from .const import (
 
 
 from .deviceclassgroupsync import async_setup_devicegroup
-from .oasira_common.oasira_common.blueprint_deploy import async_deploy_blueprints
+from .blueprint_deploy import async_deploy_blueprints
 from .event import EventHandler
 from .MotionSensorGrouper import MotionSensorGrouper
 
-
-try:
-    # Older versions (pre-2025)
-    from homeassistant.components.device_tracker import SOURCE_TYPE_GPS
-except ImportError:
-    # Newer versions (2025+)
-    SOURCE_TYPE_GPS = "gps"
 
 from aiohttp import web
 
@@ -613,4 +606,3 @@ async def loaddevicegroups(calldata) -> None:
     """Load device groups."""
     hass = HASSComponent.get_hass()
     await async_setup_devicegroup(hass)
-

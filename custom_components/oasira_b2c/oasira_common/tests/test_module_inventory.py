@@ -18,7 +18,6 @@ B2C_RUNTIME_MODULES = {
     "const.py",
     "conversation.py",
     "device_stream.py",
-    "device_tracker.py",
     "event.py",
     "humidity.py",
     "sensor.py",

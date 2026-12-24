@@ -38,6 +38,8 @@ from .const import (
     DOMAIN,
     LABELS,
     NAME,
+    OASIRA_SUPERVISOR_ADDON_REPOSITORY,
+    OASIRA_SUPERVISOR_ADDON_SLUG,
 )
 
 
@@ -218,7 +220,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             "sensor",
             "conversation",
             "alarm_control_panel",
-            "device_tracker",
             "button",
         ],
     )
@@ -271,7 +272,6 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             "sensor",
             "conversation",
             "alarm_control_panel",
-            "device_tracker",
             "button",
         ],
     )
@@ -293,6 +293,132 @@ async def deploy_latest_config(hass: HomeAssistant):
     _LOGGER.info("[Oasira] Configuration deployment complete.")
 
 
+async def _async_get_oasira_addon_slug(supervisor) -> str:
+    """Return Supervisor's repository-qualified Oasira add-on slug."""
+    response = await supervisor.send_command("/store/repositories", method="get")
+    repositories = response.get("data") if isinstance(response, dict) else None
+    if not isinstance(repositories, list):
+        raise HomeAssistantError(
+            "Supervisor returned an invalid add-on repository list."
+        )
+
+    repository_url = (
+        OASIRA_SUPERVISOR_ADDON_REPOSITORY.rstrip("/")
+        .removesuffix(".git")
+        .casefold()
+    )
+    repository = next(
+        (
+            item
+            for item in repositories
+            if isinstance(item, dict)
+            and isinstance(item.get("url"), str)
+            and item["url"].rstrip("/").removesuffix(".git").casefold()
+            == repository_url
+        ),
+        None,
+    )
+    if repository is None:
+        raise HomeAssistantError(
+            "The Oasira add-on repository is not registered in Supervisor. "
+            "Press Install Oasira Add-on first."
+        )
+
+    repository_slug = repository.get("slug")
+    if not isinstance(repository_slug, str) or not repository_slug:
+        raise HomeAssistantError(
+            "Supervisor returned an invalid Oasira add-on repository."
+        )
+    return f"{repository_slug}_{OASIRA_SUPERVISOR_ADDON_SLUG}"
+
+
+async def _async_oasira_addon_is_installed(supervisor, addon_slug: str) -> bool:
+    """Return whether the repository-qualified Oasira add-on is installed."""
+    response = await supervisor.send_command("/addons", method="get")
+    addons = (
+        response.get("data", {}).get("addons")
+        if isinstance(response, dict)
+        and isinstance(response.get("data"), dict)
+        else None
+    )
+    if not isinstance(addons, list):
+        raise HomeAssistantError(
+            "Supervisor returned an invalid installed add-on list."
+        )
+    return any(
+        isinstance(addon, dict) and addon.get("slug") == addon_slug
+        for addon in addons
+    )
+
+
+async def async_install_oasira_addon(hass: HomeAssistant) -> None:
+    """Install the Oasira add-on from the Supervisor add-on store."""
+    from homeassistant.components.hassio.handler import (
+        HassioAPIError,
+        get_supervisor_client,
+        get_supervisor_passthrough_client,
+    )
+
+    supervisor = get_supervisor_passthrough_client(hass)
+    response = await supervisor.send_command("/store/repositories", method="get")
+    if not isinstance(response, dict) or not isinstance(response.get("data"), list):
+        raise HomeAssistantError(
+            "Supervisor returned an invalid add-on repository list."
+        )
+
+    repository_url = (
+        OASIRA_SUPERVISOR_ADDON_REPOSITORY.rstrip("/")
+        .removesuffix(".git")
+        .casefold()
+    )
+    if not any(
+        isinstance(repository, dict)
+        and isinstance(repository.get("url"), str)
+        and repository["url"].rstrip("/").removesuffix(".git").casefold()
+        == repository_url
+        for repository in response["data"]
+    ):
+        try:
+            await supervisor.send_command(
+                "/store/repositories",
+                payload={"repository": OASIRA_SUPERVISOR_ADDON_REPOSITORY},
+            )
+        except HassioAPIError as err:
+            if "already in the store" not in str(err).casefold():
+                raise
+
+    addon_slug = await _async_get_oasira_addon_slug(supervisor)
+    if await _async_oasira_addon_is_installed(supervisor, addon_slug):
+        _LOGGER.info("[Oasira] Add-on %s is already installed.", addon_slug)
+        return
+
+    await get_supervisor_client(hass).store.install_addon(addon_slug)
+
+
+async def async_control_oasira_addon(hass: HomeAssistant, action: str) -> None:
+    """Control the Oasira add-on through Home Assistant Supervisor."""
+    if action not in {"start", "stop", "restart"}:
+        raise HomeAssistantError(f"Unsupported Oasira add-on action: {action}")
+
+    from homeassistant.components.hassio.handler import (
+        get_supervisor_passthrough_client,
+    )
+
+    supervisor = get_supervisor_passthrough_client(hass)
+    addon_slug = await _async_get_oasira_addon_slug(supervisor)
+    if not await _async_oasira_addon_is_installed(supervisor, addon_slug):
+        raise HomeAssistantError(
+            "The Oasira add-on is not installed. Press Install Oasira Add-on first."
+        )
+
+    await hass.services.async_call(
+        "hassio",
+        f"addon_{action}",
+        {"addon": addon_slug},
+        blocking=True,
+    )
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
     """Unload a config entry."""
 
@@ -307,10 +433,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
             "switch",
             "binary_sensor",
             "sensor",
-            
-            
             "alarm_control_panel",
-            "device_tracker",
             "button",
         ],
     )
