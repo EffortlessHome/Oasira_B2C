@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.typing import UndefinedType
+from homeassistant.helpers.typing import Undefined
 
 from .auto_area import AutoArea
 from .const import DOMAIN, NAME
@@ -56,6 +56,7 @@ class MedicalAlertAlarmSwitch(SwitchEntity, RestoreEntity):
         """Initialize switch."""
         self._is_on: bool = False
         self._attr_name = name
+        self._attr_unique_id = f"medical_alert_{name}"
         self.entity_id = "switch." + name
 
     @property
@@ -68,7 +69,7 @@ class MedicalAlertAlarmSwitch(SwitchEntity, RestoreEntity):
         }
 
     @cached_property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | Undefined | None:
         """Return the name of the entity."""
         return self._attr_name
 
@@ -120,6 +121,7 @@ class PresenceSimulationSwitch(SwitchEntity, RestoreEntity):
         self._is_on: bool = False
         self.hass = hass
         self._attr_name = "Presence Simulation"
+        self._attr_unique_id = "presence_simulation"
         self.entity_id = "switch.presence_simulation"
 
     @property
@@ -132,7 +134,7 @@ class PresenceSimulationSwitch(SwitchEntity, RestoreEntity):
         }
 
     @cached_property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | Undefined | None:
         """Return the name of the entity."""
         return self._attr_name
 
@@ -173,6 +175,7 @@ class DisableMotionLightingSwitch(SwitchEntity, RestoreEntity):
         """Initialize switch."""
         self._is_on: bool = False
         self._attr_name = "Disable Motion Lighting"
+        self._attr_unique_id = "disable_motion_lighting"
         self.entity_id = "switch.motion_lighting_disable"
 
     @property
@@ -185,7 +188,7 @@ class DisableMotionLightingSwitch(SwitchEntity, RestoreEntity):
         }
 
     @cached_property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | Undefined | None:
         """Return the name of the entity."""
         return self._attr_name
 

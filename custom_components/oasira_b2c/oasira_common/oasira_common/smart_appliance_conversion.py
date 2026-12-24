@@ -4,7 +4,7 @@ from functools import cached_property
 import logging
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
-from homeassistant.helpers.typing import UndefinedType
+from homeassistant.helpers.typing import Undefined
 from homeassistant.helpers.restore_state import RestoreEntity
 _LOGGER: logging.Logger = logging.getLogger(__package__)
 
@@ -39,7 +39,7 @@ class SmartApplianceConversionSwitch(SwitchEntity, RestoreEntity):
         }
 
     @cached_property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | Undefined | None:
         """Return the name of the entity."""
         return self.name
 

@@ -50,6 +50,14 @@ from .ha_helpers import HASSComponent
 _LOGGER = logging.getLogger(__name__)
 VIRTUAL_POWER_STORAGE_KEY = "oasira_virtual_power_profiles"
 VIRTUAL_POWER_STORAGE_VERSION = 1
+PLATFORMS = [
+    "switch",
+    "binary_sensor",
+    "sensor",
+    "conversation",
+    "alarm_control_panel",
+    "button",
+]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -212,17 +220,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         model=NAME,
     )
 
-    await hass.config_entries.async_forward_entry_setups(
-        entry,
-        [
-            "switch",
-            "binary_sensor",
-            "sensor",
-            "conversation",
-            "alarm_control_panel",
-            "button",
-        ],
-    )
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     register_services(hass)
     await async_setup_notification_service(hass)
@@ -263,19 +261,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload the integration when its options change."""
-    # First unload all platforms
-    await hass.config_entries.async_unload_platforms(
-        entry,
-        [
-            "switch",
-            "binary_sensor",
-            "sensor",
-            "conversation",
-            "alarm_control_panel",
-            "button",
-        ],
-    )
-    # Then reload the entry (which will call async_setup_entry again)
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -427,16 +412,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
         await streamer.async_stop()
         hass.data[DOMAIN].pop("device_streamer", None)
 
-    await hass.config_entries.async_unload_platforms(
-        entry,
-        [
-            "switch",
-            "binary_sensor",
-            "sensor",
-            "alarm_control_panel",
-            "button",
-        ],
-    )
+    await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     if hass.services.has_service("notify", "oasira"):
         hass.services.async_remove("notify", "oasira")

@@ -6,7 +6,7 @@ from functools import cached_property
 import logging
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.helpers.typing import UndefinedType
+from homeassistant.helpers.typing import Undefined
 from homeassistant.helpers.restore_state import RestoreEntity
 _LOGGER: logging.Logger = logging.getLogger(__package__)
 
@@ -23,7 +23,7 @@ class SleepModeSwitch(SwitchEntity, RestoreEntity):
         self._is_on: bool = False
 
     @cached_property
-    def name(self) -> str | UndefinedType | None:
+    def name(self) -> str | Undefined | None:
         """Return the name of the entity."""
         return "Sleep Mode"
 
