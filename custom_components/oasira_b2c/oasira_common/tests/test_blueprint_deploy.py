@@ -93,35 +93,50 @@ class BlueprintDeployTest(unittest.IsolatedAsyncioTestCase):
         self.deploy = load_deploy_module()
         self.b2c = load_b2c_deploy_functions(self.deploy["deploy_blueprints"], self.hass)
 
-    async def test_service_deploys_actual_packaged_blueprints_and_preserves_existing(self):
+    async def test_service_deploys_and_replaces_actual_packaged_blueprints(self):
         target = self.root / "config" / "blueprints"
-        preserved = target / "automation" / "oasira" / "oasira_oven_start.yaml"
-        preserved.parent.mkdir(parents=True)
-        preserved.write_text("customized blueprint")
+        replaced = (
+            target
+            / "automation"
+            / "oasira"
+            / "oasira_camera_ai_detection_person_animal_package_fall.yaml"
+        )
+        replaced.parent.mkdir(parents=True)
+        replaced.write_text("old blueprint content")
 
         with self.assertLogs("test_blueprint_deploy_runtime", level="INFO") as logs:
             await self.b2c["handle_deploy_latest_config"](None)
 
-        self.assertEqual(preserved.read_text(), "customized blueprint")
         source = COMMON_ROOT / "blueprints"
         files = [path for path in source.rglob("*") if path.is_file()]
         self.assertTrue(any(path.parts[-3] == "automation" for path in files))
         self.assertTrue(any(path.parts[-3] == "script" for path in files))
         for path in files:
             relative = path.relative_to(source)
-            if target / relative == preserved:
-                continue
             with self.subTest(blueprint=relative):
                 self.assertEqual(
                     (target / relative).read_bytes(),
                     path.read_bytes(),
                 )
+        self.assertEqual(
+            replaced.read_bytes(),
+            (
+                source
+                / "automation/oasira/oasira_camera_ai_detection_person_animal_package_fall.yaml"
+            ).read_bytes(),
+        )
         self.assertEqual(len(self.hass.executor_calls), 1)
-        self.assertTrue(any("existing files preserved" in line for line in logs.output))
+        self.assertTrue(any("existing files replaced" in line for line in logs.output))
         with self.assertLogs("test_blueprint_deploy_runtime", level="INFO") as logs:
             await self.b2c["handle_deploy_latest_config"](None)
-        self.assertTrue(any("0 copied" in line for line in logs.output))
-        self.assertEqual(preserved.read_text(), "customized blueprint")
+        self.assertTrue(any("0 copied" in line and "replaced" in line for line in logs.output))
+        self.assertEqual(
+            replaced.read_bytes(),
+            (
+                source
+                / "automation/oasira/oasira_camera_ai_detection_person_animal_package_fall.yaml"
+            ).read_bytes(),
+        )
 
     async def test_button_invokes_the_same_deployment(self):
         package = types.ModuleType("_blueprint_deploy_test_package")
@@ -135,7 +150,7 @@ class BlueprintDeployTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(len(self.hass.executor_calls), 1)
 
-    def test_shared_then_local_sources_preserve_existing(self):
+    def test_shared_then_local_sources_replace_existing_with_local_precedence(self):
         integration = self.root / "integration"
         shared = integration / "oasira_common/blueprints/automation/oasira"
         local = integration / "blueprints/automation/oasira"
@@ -151,8 +166,8 @@ class BlueprintDeployTest(unittest.IsolatedAsyncioTestCase):
 
         self.deploy["deploy_blueprints"](self.hass, str(integration))
 
-        self.assertEqual((target / "shared.yaml").read_text(), "existing")
-        self.assertEqual((target / "duplicate.yaml").read_text(), "shared version")
+        self.assertEqual((target / "shared.yaml").read_text(), "shared")
+        self.assertEqual((target / "duplicate.yaml").read_text(), "local version")
         self.assertEqual((target / "local.yaml").read_text(), "local")
 
     def test_missing_sources_raise_instead_of_reporting_success(self):

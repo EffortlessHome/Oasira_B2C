@@ -8,13 +8,15 @@ _LOGGER = logging.getLogger(__name__)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities):
-    async_add_entities(
-        [
-            DeployLatestConfigButton(hass, entry),
-            OasiraAddonInstallButton(hass, entry),
-            OasiraAddonStartButton(hass, entry),
-        ]
-    )
+    buttons = [DeployLatestConfigButton(hass, entry)]
+    if "hassio" in hass.config.components:
+        buttons.extend(
+            [
+                OasiraAddonInstallButton(hass, entry),
+                OasiraAddonStartButton(hass, entry),
+            ]
+        )
+    async_add_entities(buttons)
 
 
 class DeployLatestConfigButton(ButtonEntity):

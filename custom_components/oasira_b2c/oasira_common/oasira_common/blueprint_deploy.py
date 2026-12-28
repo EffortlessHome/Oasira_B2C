@@ -11,12 +11,12 @@ from homeassistant.core import HomeAssistant
 _LOGGER = logging.getLogger(__name__)
 
 
-def _copy_missing_files(source_dir: str, target_dir: str) -> tuple[int, int]:
+def _copy_blueprint_files(source_dir: str, target_dir: str) -> tuple[int, int]:
     if not os.path.isdir(source_dir):
         return 0, 0
 
     copied = 0
-    skipped = 0
+    replaced = 0
 
     def raise_walk_error(error: OSError) -> None:
         raise error
@@ -29,13 +29,12 @@ def _copy_missing_files(source_dir: str, target_dir: str) -> tuple[int, int]:
         for filename in files:
             source_file = os.path.join(root, filename)
             destination_file = os.path.join(destination_root, filename)
-            if not os.path.exists(destination_file):
-                shutil.copy2(source_file, destination_file)
-                copied += 1
+            if os.path.exists(destination_file):
+                replaced += 1
             else:
-                skipped += 1
-                _LOGGER.debug("Preserving existing blueprint: %s", destination_file)
-    return copied, skipped
+                copied += 1
+            shutil.copy2(source_file, destination_file)
+    return copied, replaced
 
 
 def deploy_blueprints(hass: HomeAssistant, integration_dir: str) -> None:
@@ -52,15 +51,15 @@ def deploy_blueprints(hass: HomeAssistant, integration_dir: str) -> None:
     target_dir = hass.config.path("blueprints")
     os.makedirs(target_dir, exist_ok=True)
 
-    shared_copied, shared_skipped = _copy_missing_files(shared_dir, target_dir)
-    local_copied, local_skipped = _copy_missing_files(local_dir, target_dir)
+    shared_copied, shared_replaced = _copy_blueprint_files(shared_dir, target_dir)
+    local_copied, local_replaced = _copy_blueprint_files(local_dir, target_dir)
 
-    if not (shared_copied or shared_skipped or local_copied or local_skipped):
+    if not (shared_copied or shared_replaced or local_copied or local_replaced):
         _LOGGER.warning("Oasira blueprint source directories contain no files")
     _LOGGER.info(
-        "Oasira blueprints deployed: %d copied, %d existing files preserved",
+        "Oasira blueprints deployed: %d copied, %d existing files replaced",
         shared_copied + local_copied,
-        shared_skipped + local_skipped,
+        shared_replaced + local_replaced,
     )
 
 

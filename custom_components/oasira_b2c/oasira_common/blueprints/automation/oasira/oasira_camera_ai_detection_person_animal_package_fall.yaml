@@ -85,7 +85,7 @@ action:
         Review the entire video, including the sequence of events.
         Only consider these categories: {{ detections | join(', ') }}.
         Classify what you see into exactly one of those categories, or "none" if none apply:
-        - "fall": a person falls, collapses, stumbles, or ends up lying on the ground in an unusual position, or remains on the ground unable to get up. Consider the sequence of movement, not a single frame.
+        - "fall": a person falls, collapses, stumbles, or ends up lying on the ground in an unusual position, or remains on the ground unable to get up. Consider the sequence of movement, not a single frame. A person lying in bed or resting/lying on furniture does not count as a fall.
         - "person": a person is visible but there is no fall.
         - "animal": an animal (such as a dog, cat, or wildlife) is visible and no person is the main subject.
         - "package": a package, parcel, or delivery is visible and no person or animal is the main subject.

@@ -338,6 +338,11 @@ async def _async_oasira_addon_is_installed(supervisor, addon_slug: str) -> bool:
 
 async def async_install_oasira_addon(hass: HomeAssistant) -> None:
     """Install the Oasira add-on from the Supervisor add-on store."""
+    if "hassio" not in hass.config.components:
+        raise HomeAssistantError(
+            "Installing the Oasira add-on requires Home Assistant Supervisor."
+        )
+
     from homeassistant.components.hassio.handler import (
         HassioAPIError,
         get_supervisor_client,
@@ -384,6 +389,11 @@ async def async_control_oasira_addon(hass: HomeAssistant, action: str) -> None:
     """Control the Oasira add-on through Home Assistant Supervisor."""
     if action not in {"start", "stop", "restart"}:
         raise HomeAssistantError(f"Unsupported Oasira add-on action: {action}")
+
+    if "hassio" not in hass.config.components:
+        raise HomeAssistantError(
+            "Controlling the Oasira add-on requires Home Assistant Supervisor."
+        )
 
     from homeassistant.components.hassio.handler import (
         get_supervisor_passthrough_client,

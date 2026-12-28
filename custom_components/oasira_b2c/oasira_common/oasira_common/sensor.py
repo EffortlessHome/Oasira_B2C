@@ -91,9 +91,11 @@ class OasiraAddonStatusSensor(SensorEntity, RestoreEntity):
         self._state = await async_get_addon_state(self.hass)
 
 
-
 async def async_get_addon_state(hass: HomeAssistant) -> str | None:
     """Get the state of the Oasira add-on from Supervisor."""
+    if "hassio" not in hass.config.components:
+        return "unavailable"
+
     from homeassistant.components.hassio.handler import (
         get_supervisor_passthrough_client,
     )
@@ -182,7 +184,8 @@ async def async_setup_entry(
     async_add_entities([AverageHumiditySensor()])
     async_add_entities([AverageTemperatureSensor()])
     async_add_entities([VirtualIlluminanceSensor()])
-    async_add_entities([OasiraAddonStatusSensor()])
+    if "hassio" in hass.config.components:
+        async_add_entities([OasiraAddonStatusSensor()])
     if hass.states.get(DEFAULT_WEATHER_ENTITY) is not None:
         async_add_entities(
             [HighTemperatureTomorrowSensor(DEFAULT_WEATHER_ENTITY)]
