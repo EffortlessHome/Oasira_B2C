@@ -46,6 +46,7 @@ from .const import (
 from .deviceclassgroupsync import async_setup_devicegroup
 from .blueprint_deploy import deploy_blueprints
 from .ha_helpers import HASSComponent
+from .virtualpowersensor import _sanitize_unique_id
 
 _LOGGER = logging.getLogger(__name__)
 VIRTUAL_POWER_STORAGE_KEY = "oasira_virtual_power_profiles"
@@ -504,6 +505,20 @@ def register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN,
+        "update_virtual_power_device",
+        update_virtual_power_device,
+        schema=vol.Schema(
+            {
+                vol.Required("entity_id"): cv.entity_id,
+                vol.Optional("name"): cv.string,
+                vol.Optional("wattage"): vol.Coerce(float),
+                vol.Optional("always_on"): cv.boolean,
+            }
+        ),
+    )
+
+    hass.services.async_register(
+        DOMAIN,
         "remove_virtual_power_device",
         remove_virtual_power_device,
         schema=vol.Schema(
@@ -597,6 +612,53 @@ async def add_virtual_power_device(call: ServiceCall) -> None:
     await _reload_oasira_entry(hass)
 
 
+async def update_virtual_power_device(call: ServiceCall) -> None:
+    """Update an existing virtual power profile selected by its source entity."""
+    updates = {
+        field: call.data[field]
+        for field in ("name", "wattage", "always_on")
+        if field in call.data
+    }
+    if not updates:
+        raise HomeAssistantError(
+            "Provide at least one profile field to update: name, wattage, or always_on."
+        )
+
+    if "name" in updates:
+        updates["name"] = updates["name"].strip()
+        if not updates["name"]:
+            raise HomeAssistantError("name must not be empty.")
+
+    if "wattage" in updates:
+        updates["wattage"] = float(updates["wattage"])
+        if updates["wattage"] < 0:
+            raise HomeAssistantError("wattage must be >= 0.")
+
+    hass = HASSComponent.get_hass()
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    profiles = list(domain_data.get("virtual_power_profiles", []))
+    entity_id = call.data["entity_id"]
+
+    profile = next(
+        (item for item in profiles if item.get("entity_id") == entity_id),
+        None,
+    )
+    if profile is None:
+        raise HomeAssistantError(
+            f"No virtual power profile found for source entity {entity_id}."
+        )
+
+    profile.update(updates)
+    domain_data["virtual_power_profiles"] = profiles
+    await _save_virtual_power_profiles(hass)
+    _LOGGER.info(
+        "Updated virtual power profile for %s: %s",
+        entity_id,
+        ", ".join(sorted(updates)),
+    )
+    await _reload_oasira_entry(hass)
+
+
 async def remove_virtual_power_device(call: ServiceCall) -> None:
     """Remove a virtual power profile by entity_id or name."""
     hass = HASSComponent.get_hass()
@@ -611,21 +673,34 @@ async def remove_virtual_power_device(call: ServiceCall) -> None:
         return
 
     normalized_name = (name or "").strip().lower().replace(" ", "_")
+    registered_entity = er.async_get(hass).async_get(entity_id) if entity_id else None
+    registered_unique_id = (
+        registered_entity.unique_id
+        if registered_entity is not None and registered_entity.platform == DOMAIN
+        else None
+    )
     before_count = len(profiles)
-    profiles = [
-        profile
-        for profile in profiles
-        if not (
-            (entity_id and profile.get("entity_id") == entity_id)
-            or (
-                name
-                and (
-                    str(profile.get("name", "")).strip().lower().replace(" ", "_")
-                    == normalized_name
-                )
-            )
+    remaining_profiles = []
+    for profile in profiles:
+        profile_key = (
+            profile.get("key")
+            or profile.get("entity_id")
+            or profile.get("name")
+            or "always_on_device"
         )
-    ]
+        profile_id = _sanitize_unique_id(str(profile_key))
+        generated_entity_match = registered_unique_id in {
+            f"virtual_power_{profile_id}",
+            f"virtual_energy_{profile_id}",
+        }
+        source_entity_match = entity_id and profile.get("entity_id") == entity_id
+        profile_name_match = name and (
+            str(profile.get("name", "")).strip().lower().replace(" ", "_")
+            == normalized_name
+        )
+        if not (source_entity_match or generated_entity_match or profile_name_match):
+            remaining_profiles.append(profile)
+    profiles = remaining_profiles
 
     if len(profiles) == before_count:
         _LOGGER.warning("No matching virtual power profile found to remove")

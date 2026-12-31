@@ -90,7 +90,8 @@ No additional setup needed. Integration automatically:
 
 **Virtual Power Services** (defined in `services.yaml`)
 - `add_virtual_power_device`: Add a virtual power device profile
-- `remove_virtual_power_device`: Remove a virtual power device profile
+- `update_virtual_power_device`: Update a profile's name, wattage, or always-on setting by its source entity
+- `remove_virtual_power_device`: Remove a virtual power device profile by its source entity, generated Oasira power/energy sensor entity, or profile name
 - Profiles persist in HA storage and reload on startup
 
 #### Packaged Assets

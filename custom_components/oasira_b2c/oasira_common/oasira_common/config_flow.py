@@ -57,7 +57,13 @@ def normalize_api_url(value: str) -> str | None:
     if url.endswith("/v1"):
         url = url[:-3]
     # The HA integration appends /api/ingest/enroll and /ingest/* itself.
-    for suffix in ("/api/ingest", "/api/public", "/ingest", "/api"):
+    for suffix in (
+        "/api/ingest/enroll",
+        "/api/ingest",
+        "/api/public",
+        "/ingest",
+        "/api",
+    ):
         if url.endswith(suffix):
             url = url[: -len(suffix)]
     return url if _URL_PATTERN.match(url) else None

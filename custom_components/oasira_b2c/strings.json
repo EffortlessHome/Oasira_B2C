@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Add Oasira Home hub",
-        "description": "Enter your Oasira Home server URL, then the one-time code from Settings \u2192 Home Assistant hubs in the Oasira Home app.",
+        "description": "Enter your Oasira Home server URL (base URL or full /api/ingest/enroll endpoint), then the one-time code from Settings \u2192 Home Assistant hubs in the Oasira Home app.",
         "data": {
           "api_url": "Oasira Home URL",
           "enrollment_code": "Enrollment code",
@@ -43,9 +43,13 @@
       "name": "Add virtual power device",
       "description": "Add or update a virtual power profile. Creates an estimated power sensor and a cumulative kWh energy sensor for the device."
     },
+    "update_virtual_power_device": {
+      "name": "Update virtual power device",
+      "description": "Update selected fields on a virtual power profile using its source entity"
+    },
     "remove_virtual_power_device": {
       "name": "Remove virtual power device",
-      "description": "Remove a virtual power profile by entity_id or name"
+      "description": "Remove a virtual power profile by its source entity, generated Oasira sensor entity, or name"
     },
     "deploy_latest_config": {
       "name": "Deploy latest config",

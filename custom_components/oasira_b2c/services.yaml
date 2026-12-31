@@ -76,13 +76,47 @@ add_virtual_power_device:
       selector:
         boolean:
 
+update_virtual_power_device:
+  name: Update virtual power device
+  description: Update selected fields on a virtual power profile using its source entity
+  fields:
+    entity_id:
+      name: Source entity
+      description: Original entity used by the virtual power profile
+      required: true
+      example: "switch.washing_machine"
+      selector:
+        entity:
+
+    name:
+      name: Name
+      description: New friendly name for the profile
+      selector:
+        text:
+
+    wattage:
+      name: Wattage
+      description: New estimated power draw in watts
+      selector:
+        number:
+          min: 0
+          max: 10000
+          step: 1
+          unit_of_measurement: W
+
+    always_on:
+      name: Always on
+      description: Whether to estimate power use continuously regardless of source entity state
+      selector:
+        boolean:
+
 remove_virtual_power_device:
   name: Remove virtual power device
-  description: Remove a virtual power profile by entity_id or name
+  description: Remove a virtual power profile by its source entity, generated Oasira sensor entity, or name
   fields:
     entity_id:
       name: Entity
-      description: Entity id of the virtual power profile to remove
+      description: Source entity or generated Oasira virtual power/energy sensor to remove
       example: "switch.washing_machine"
       selector:
         entity:

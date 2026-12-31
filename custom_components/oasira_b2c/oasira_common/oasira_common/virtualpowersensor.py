@@ -35,11 +35,16 @@ _LOGGER = logging.getLogger(__name__)
 
 def _is_entity_active(entity_id: str, state: Any) -> bool:
     """Return whether a source entity is actively consuming estimated power."""
+    state_value = str(state.state).lower()
+    if entity_id.startswith("media_player."):
+        return state_value == "playing"
+    if entity_id.startswith("vacuum."):
+        return state_value == "cleaning"
     if entity_id.startswith("climate."):
         hvac_action = state.attributes.get("hvac_action", "")
         return str(hvac_action).lower() in {"heating", "cooling"}
 
-    return str(state.state).lower() not in {
+    return state_value not in {
         "off",
         "idle",
         "standby",

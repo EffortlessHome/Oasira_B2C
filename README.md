@@ -46,7 +46,7 @@ In practice, this integration pairs your Home Assistant hub to Oasira Home with 
 Domain services (`oasira_b2c.*`) defined in this integration include:
 
 - Entity and organization: `update_entity`, `add_label_to_entity`
-- Virtual power estimation: `add_virtual_power_device`, `remove_virtual_power_device`
+- Virtual power estimation: `add_virtual_power_device`, `update_virtual_power_device`, `remove_virtual_power_device`
 - Deployment: `deploy_latest_config`
 
 Notification service:
@@ -76,7 +76,7 @@ Python dependencies are declared in custom_components/oasira_b2c/manifest.json a
 
 1. In the Oasira Home app, open **Settings → Home Assistant hubs** and create an enrollment code.
 2. In Home Assistant, go to **Settings > Devices & services > Add integration** and search for **Oasira Home**.
-3. Enter the Oasira Home server URL (default: `https://homeapi.oasira.ai`), the one-time enrollment code, and a name for this hub.
+3. Enter the Oasira Home server URL (default: `https://homeapi.oasira.ai`; either the base URL or full `/api/ingest/enroll` endpoint is accepted), the one-time enrollment code, and a name for this hub.
 4. The code is exchanged for a revocable hub API key (no email/password login). If the key is later revoked, Home Assistant starts reauth and asks for a fresh enrollment code.
 
 ### Device stream
@@ -150,7 +150,7 @@ do not trigger actions.
 
 ### Required Information
 
-- **Oasira Home URL**: API base URL (default: `https://homeapi.oasira.ai`; the integration normalizes `/v1`, `/api`, `/api/ingest`, or `/api/public` suffixes)
+- **Oasira Home URL**: API base URL (default: `https://homeapi.oasira.ai`; the integration normalizes `/v1`, `/api`, `/api/ingest`, `/api/ingest/enroll`, or `/api/public` suffixes)
 - **Enrollment code**: One-time code created in the Oasira Home app
 - **Hub name**: Friendly name for this Home Assistant instance
 
